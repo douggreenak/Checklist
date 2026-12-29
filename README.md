@@ -38,6 +38,11 @@ scheme generated from each list's color.
 |---|---|---|
 | ![Web on a phone](docs/web-home.png) | ![Web on desktop](docs/web-desktop-dark.png) | ![Web settings](docs/web-settings.png) |
 
+## Gear and kits
+
+A separate web app for tracking equipment and grouping it into kits, with packing check-off, keyboard shortcuts
+and one-click "send to Checklist". See [`gear/`](gear/README.md).
+
 ## Build and test
 
 ```
