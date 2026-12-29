@@ -202,23 +202,24 @@ class _ScanScreenState extends State<ScanScreen> {
     return SafeArea(
       top: false,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxHeight: 230),
+        constraints: const BoxConstraints(maxHeight: 176),
         child: rows.isEmpty
-            ? const Padding(padding: EdgeInsets.all(20), child: Text('Point the camera at a box label. Each one is logged here.', textAlign: TextAlign.center))
+            ? const Padding(padding: EdgeInsets.all(12), child: Text('Point the camera at a box label. Each one is logged here.', textAlign: TextAlign.center))
             : ListView(shrinkWrap: true, children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
                   child: Text('${rows.length} logged', style: Theme.of(context).textTheme.titleSmall),
                 ),
                 for (final l in rows)
                   ListTile(
-                    leading: BoxBadge(store.data.boxes[l.box]!, size: 40),
+                    leading: BoxBadge(store.data.boxes[l.box]!, size: 28),
                     title: Text(store.data.boxes[l.box]!.title),
                     subtitle: Text(
                       [placeOf(store.data.scans[l.scan]), if (store.data.scans[l.scan]!.note.isNotEmpty) store.data.scans[l.scan]!.note].join('\n'),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
+                    contentPadding: const EdgeInsets.only(left: 12),
                     onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => BoxScreen(store, l.box))),
                     trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                       IconButton(

@@ -42,7 +42,7 @@ class _HomeScreenState extends State<HomeScreen> {
         listenable: store,
         builder: (context, _) => Scaffold(
           appBar: AppBar(
-            title: Text(const ['Boxes', 'Map', 'Kits'][_tab], style: const TextStyle(fontWeight: FontWeight.w800)),
+            title: Text(const ['Boxes', 'Map', 'Kits'][_tab], style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
             actions: [
               if (_tab == 0) IconButton(tooltip: 'New box', icon: const Icon(Icons.add_box_outlined), onPressed: _newBox),
               IconButton(tooltip: 'Settings', icon: const Icon(Icons.settings_outlined), onPressed: () => _open(SettingsScreen(store))),
@@ -59,8 +59,8 @@ class _HomeScreenState extends State<HomeScreen> {
           floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
           floatingActionButton: FloatingActionButton.extended(
             onPressed: () => _open(ScanScreen(store)),
-            icon: const Icon(Icons.qr_code_scanner_rounded, size: 28),
-            label: const Text('Scan', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+            icon: const Icon(Icons.qr_code_scanner_rounded, size: 22),
+            label: const Text('Scan', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
           ),
           bottomNavigationBar: NavigationBar(
             selectedIndex: _tab,
@@ -94,12 +94,14 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     return Column(children: [
       Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+        padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
         child: TextField(
           controller: _search,
           onChanged: (_) => setState(() {}),
           decoration: InputDecoration(
-            prefixIcon: const Icon(Icons.search_rounded),
+            prefixIcon: const Icon(Icons.search_rounded, size: 20),
+            prefixIconConstraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+            suffixIconConstraints: const BoxConstraints(minWidth: 40, minHeight: 40),
             hintText: 'Find a box, part or place',
             suffixIcon: q.isEmpty ? null : IconButton(tooltip: 'Clear', icon: const Icon(Icons.close_rounded), onPressed: () => setState(_search.clear)),
           ),
@@ -109,21 +111,21 @@ class _HomeScreenState extends State<HomeScreen> {
         child: RefreshIndicator(
           onRefresh: store.sync,
           child: ListView(
-            padding: const EdgeInsets.only(bottom: 96),
+            padding: const EdgeInsets.only(bottom: 64),
             children: [
               if (rows.isEmpty) const Padding(padding: EdgeInsets.all(32), child: Text('Nothing matches.', textAlign: TextAlign.center)),
-              for (final r in rows)
-                Card(
-                  margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
-                  child: ListTile(
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                    leading: BoxBadge(r.box),
-                    title: Text(r.box.title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
-                    subtitle: Text([?r.found, seenLine(data.lastSeen(r.box.id))].join('\n'), maxLines: 3, overflow: TextOverflow.ellipsis),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => _open(BoxScreen(store, r.box.id)),
-                  ),
+              for (final r in rows) ...[
+                ListTile(
+                  leading: BoxBadge(r.box),
+                  title: Row(children: [
+                    Expanded(child: Text(r.box.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14))),
+                    if (data.lastSeen(r.box.id) case final seen?) Text(ago(seen.at), style: Theme.of(context).textTheme.bodySmall),
+                  ]),
+                  subtitle: Text([?r.found, placeOf(data.lastSeen(r.box.id))].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  onTap: () => _open(BoxScreen(store, r.box.id)),
                 ),
+                const Divider(height: 1, indent: 52),
+              ],
             ],
           ),
         ),
@@ -135,22 +137,21 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _kits(BuildContext context) {
     final data = store.data;
     if (data.kits.isEmpty) return const Empty(Icons.home_repair_service_rounded, 'No kits yet', 'Make kits in the Gear web app and they appear here.');
-    return ListView(padding: const EdgeInsets.only(bottom: 96), children: [
+    return ListView(padding: const EdgeInsets.only(bottom: 64), children: [
       for (final k in data.kits)
         Builder(builder: (context) {
           final links = data.links.where((l) => l.kit == k.id && data.parts[l.part] != null).toList();
           final boxed = links.where((l) => data.whereIs(l.part).values.fold(0, (a, b) => a + b) >= l.qty).length;
-          return Card(
-            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
-            child: ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-              leading: CircleAvatar(backgroundColor: colorOf(k.color), radius: 14),
-              title: Text(k.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
+          return Column(mainAxisSize: MainAxisSize.min, children: [
+            ListTile(
+              leading: CircleAvatar(backgroundColor: colorOf(k.color), radius: 8),
+              title: Text(k.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
               subtitle: Text(links.isEmpty ? 'No parts' : '$boxed of ${links.length} parts are in boxes'),
-              trailing: const Icon(Icons.chevron_right_rounded),
+              trailing: const Icon(Icons.chevron_right_rounded, size: 20),
               onTap: () => _open(KitScreen(store, k)),
             ),
-          );
+            const Divider(height: 1),
+          ]);
         }),
     ]);
   }
@@ -176,26 +177,28 @@ class KitScreen extends StatelessWidget {
             body: ListView(children: [
               if (boxes.isNotEmpty)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                  child: Text('Spread across ${boxes.length} ${boxes.length == 1 ? 'box' : 'boxes'}', style: t.textTheme.titleMedium),
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+                  child: Text('Spread across ${boxes.length} ${boxes.length == 1 ? 'box' : 'boxes'}', style: t.textTheme.titleSmall),
                 ),
               for (final l in links) ...[
                 Builder(builder: (context) {
                   final where = data.whereIs(l.part);
                   final have = where.values.fold(0, (a, b) => a + b);
+                  final short = where.isEmpty ? 'Not in any box' : have < l.qty ? 'Only $have of ${l.qty} in boxes' : null;
                   return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    ListTile(
-                      title: Text(data.parts[l.part]!.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                      subtitle: Text(where.isEmpty ? 'Not in any box' : have < l.qty ? 'Only $have of ${l.qty} in boxes' : 'Need ${l.qty}',
-                          style: have < l.qty ? TextStyle(color: t.colorScheme.error) : null),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
+                      child: Row(children: [
+                        Expanded(child: Text(data.parts[l.part]!.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700))),
+                        Text(short ?? 'Need ${l.qty}', style: t.textTheme.bodySmall?.copyWith(color: short == null ? null : t.colorScheme.error)),
+                      ]),
                     ),
                     for (final e in where.entries)
                       ListTile(
-                        dense: true,
-                        contentPadding: const EdgeInsets.only(left: 32, right: 16),
-                        leading: BoxBadge(e.key, size: 32),
-                        title: Text('${e.value} in ${e.key.title}'),
-                        subtitle: Text(seenLine(data.lastSeen(e.key.id))),
+                        contentPadding: const EdgeInsets.only(left: 24, right: 12),
+                        leading: BoxBadge(e.key, size: 22),
+                        title: Text('${e.value} in ${e.key.title}', maxLines: 1, overflow: TextOverflow.ellipsis),
+                        subtitle: Text(seenLine(data.lastSeen(e.key.id)), maxLines: 1, overflow: TextOverflow.ellipsis),
                         onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => BoxScreen(store, e.key.id))),
                       ),
                     const Divider(height: 1),

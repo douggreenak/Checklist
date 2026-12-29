@@ -80,7 +80,8 @@ void main() {
 
   testWidgets('boxes show where they were last seen, and search looks inside them', (tester) async {
     final store = await open(tester);
-    expect(find.textContaining('Hangar 2 · 5 min ago'), findsOneWidget);
+    expect(find.text('Hangar 2'), findsOneWidget);
+    expect(find.text('5 min ago'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'lipo');
     await tester.pump();
     expect(find.text('Red case'), findsOneWidget);

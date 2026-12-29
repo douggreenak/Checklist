@@ -66,7 +66,7 @@ class SettingsScreen extends StatelessWidget {
           final t = Theme.of(context);
           final members = data.people.values.where((p) => p.role == 'member' && !p.revoked).toList();
           final archived = data.boxes.values.where((b) => b.archived).toList();
-          Widget head(String s) => Padding(padding: const EdgeInsets.fromLTRB(16, 20, 16, 4), child: Text(s, style: t.textTheme.titleSmall?.copyWith(color: t.colorScheme.primary)));
+          Widget head(String s) => Padding(padding: const EdgeInsets.fromLTRB(12, 10, 12, 0), child: Text(s, style: t.textTheme.titleSmall?.copyWith(color: t.colorScheme.primary)));
           return Scaffold(
             appBar: AppBar(title: const Text('Settings')),
             body: ListView(children: [
@@ -106,7 +106,7 @@ class SettingsScreen extends StatelessWidget {
                 for (final b in archived)
                   ListTile(leading: BoxBadge(b, size: 32), title: Text(b.title), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => BoxScreen(store, b.id)))),
               ],
-              const Divider(height: 32),
+              const Divider(height: 12),
               ListTile(
                 leading: const Icon(Icons.logout_rounded),
                 title: const Text('Sign out'),

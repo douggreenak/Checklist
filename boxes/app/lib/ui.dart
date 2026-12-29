@@ -18,15 +18,34 @@ Color onColor(int argb) => ThemeData.estimateBrightnessForColor(colorOf(argb)) =
 ThemeData appTheme(Brightness b) {
   final scheme = ColorScheme.fromSeed(seedColor: const Color(0xFF1E7BE0), brightness: b, dynamicSchemeVariant: DynamicSchemeVariant.fidelity);
   final dark = b == Brightness.dark;
+  const corners = RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(10)));
+  const buttonText = TextStyle(fontSize: 14, fontWeight: FontWeight.w600);
   return ThemeData(
     colorScheme: scheme.copyWith(
       tertiary: dark ? const Color(0xFF6FD8C6) : const Color(0xFF00695C),
       tertiaryContainer: dark ? const Color(0xFF00504A) : const Color(0xFFB2F0E5),
       onTertiaryContainer: dark ? const Color(0xFFB2F0E5) : const Color(0xFF00201C),
     ),
-    filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(minimumSize: const Size(64, 52), textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
-    outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(minimumSize: const Size(64, 52))),
-    inputDecorationTheme: const InputDecorationTheme(border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(14)))),
+    // Dense on purpose: as much as possible on one screen, with targets still around 40 points.
+    visualDensity: VisualDensity.compact,
+    appBarTheme: AppBarThemeData(toolbarHeight: 44, titleSpacing: 12, titleTextStyle: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: scheme.onSurface)),
+    listTileTheme: const ListTileThemeData(
+      dense: true,
+      visualDensity: VisualDensity(horizontal: -2, vertical: -3),
+      contentPadding: EdgeInsets.symmetric(horizontal: 12),
+      horizontalTitleGap: 10,
+      minVerticalPadding: 2,
+      minLeadingWidth: 0,
+    ),
+    navigationBarTheme: const NavigationBarThemeData(height: 54, labelPadding: EdgeInsets.zero),
+    floatingActionButtonTheme: const FloatingActionButtonThemeData(extendedSizeConstraints: BoxConstraints.tightFor(height: 44), extendedPadding: EdgeInsets.symmetric(horizontal: 18)),
+    filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(minimumSize: const Size(64, 40), textStyle: buttonText, shape: corners, visualDensity: VisualDensity.standard)),
+    outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(minimumSize: const Size(64, 40), shape: corners)),
+    inputDecorationTheme: const InputDecorationThemeData(
+      isDense: true,
+      contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(10))),
+    ),
     snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
   );
 }
@@ -63,7 +82,7 @@ String placeOf(Scan? s) => s == null
 String seenLine(Scan? s) => s == null ? 'Never scanned' : '${placeOf(s)} · ${ago(s.at)}';
 
 class BoxBadge extends StatelessWidget {
-  const BoxBadge(this.box, {super.key, this.size = 44});
+  const BoxBadge(this.box, {super.key, this.size = 30});
   final Box box;
   final double size;
   @override

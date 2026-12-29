@@ -98,13 +98,13 @@ class _BoxScreenState extends State<BoxScreen> {
     final checked = _checked;
 
     Widget section(String title, [Widget? action]) => Padding(
-          padding: const EdgeInsets.fromLTRB(16, 24, 8, 4),
-          child: Row(children: [Expanded(child: Text(title, style: t.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700))), ?action]),
+          padding: const EdgeInsets.fromLTRB(12, 6, 4, 0),
+          child: SizedBox(height: 36, child: Row(children: [Expanded(child: Text(title, style: t.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800))), ?action])),
         );
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(box.title),
+        title: Text(box.title, style: const TextStyle(fontSize: 18)),
         actions: [
           IconButton(tooltip: 'Label', icon: const Icon(Icons.qr_code_2_rounded), onPressed: () => showLabel(context, store, box)),
           PopupMenuButton<String>(
@@ -134,21 +134,21 @@ class _BoxScreenState extends State<BoxScreen> {
           ),
         ],
       ),
-      body: ListView(padding: const EdgeInsets.only(bottom: 40), children: [
+      body: ListView(padding: const EdgeInsets.only(bottom: 16), children: [
         SyncBar(store),
         ListTile(
           leading: BoxBadge(box),
-          title: Text(history.isEmpty ? 'Never scanned' : placeOf(history.first), style: t.textTheme.titleMedium),
+          title: Text(history.isEmpty ? 'Never scanned' : placeOf(history.first), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
           subtitle: history.isEmpty ? null : Text('${ago(history.first.at)} by ${data.personName(history.first.person)}'),
         ),
-        if (box.notes.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text(box.notes)),
+        if (box.notes.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Text(box.notes, style: t.textTheme.bodySmall)),
         if (stops.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            padding: const EdgeInsets.fromLTRB(8, 2, 8, 0),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(10),
               child: SizedBox(
-                height: 200,
+                height: 130,
                 child: Stack(children: [
                   trailMap(context, box, stops, interactive: false),
                   Positioned.fill(
@@ -156,7 +156,7 @@ class _BoxScreenState extends State<BoxScreen> {
                       color: Colors.transparent,
                       child: InkWell(
                         onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => TrailScreen(store, box.id))),
-                        child: const Align(alignment: Alignment.topRight, child: Padding(padding: EdgeInsets.all(8), child: Chip(avatar: Icon(Icons.open_in_full_rounded), label: Text('Trail')))),
+                        child: const Align(alignment: Alignment.topRight, child: Padding(padding: EdgeInsets.all(4), child: Chip(avatar: Icon(Icons.open_in_full_rounded, size: 14), label: Text('Trail'), visualDensity: VisualDensity.compact, materialTapTargetSize: MaterialTapTargetSize.shrinkWrap))),
                       ),
                     ),
                   ),
@@ -165,10 +165,10 @@ class _BoxScreenState extends State<BoxScreen> {
             ),
           ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
           child: FilledButton.icon(
             onPressed: _logging ? null : _logHere,
-            icon: const Icon(Icons.add_location_alt_rounded),
+            icon: const Icon(Icons.add_location_alt_rounded, size: 18),
             label: Text(_logging ? 'Finding location…' : "It's here now"),
           ),
         ),
@@ -183,12 +183,12 @@ class _BoxScreenState extends State<BoxScreen> {
             TextButton.icon(onPressed: () => _addParts(box), icon: const Icon(Icons.add_rounded), label: const Text('Add')),
           ]),
         ),
-        if (contents.isEmpty) const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Text('Nothing listed yet. Add the parts you keep in this box.')),
+        if (contents.isEmpty) const Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Text('Nothing listed yet. Add the parts you keep in this box.')),
         if (checked != null)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Text(contents.every((e) => checked.contains(e.key)) ? 'Everything is here ✓' : '${contents.where((e) => !checked.contains(e.key)).length} still to find',
-                style: t.textTheme.titleMedium?.copyWith(color: t.colorScheme.tertiary)),
+                style: t.textTheme.titleSmall?.copyWith(color: t.colorScheme.tertiary)),
           ),
         for (final e in contents)
           if (checked != null)
@@ -196,38 +196,54 @@ class _BoxScreenState extends State<BoxScreen> {
               value: checked.contains(e.key),
               controlAffinity: ListTileControlAffinity.leading,
               title: Text(data.parts[e.key]!.name),
-              secondary: Text('×${e.value}', style: t.textTheme.titleMedium),
+              secondary: Text('×${e.value}', style: t.textTheme.titleSmall),
               onChanged: (v) => setState(() => v! ? checked.add(e.key) : checked.remove(e.key)),
             )
           else
-            ListTile(
-              title: Text(data.parts[e.key]!.name),
-              subtitle: data.parts[e.key]!.category.isEmpty ? null : Text(data.parts[e.key]!.category),
-              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                IconButton(
-                  tooltip: e.value == 1 ? 'Take out of box' : 'One fewer',
-                  icon: Icon(e.value == 1 ? Icons.delete_outline_rounded : Icons.remove_rounded),
-                  onPressed: () {
+            Padding(
+              padding: const EdgeInsets.only(left: 12, right: 4),
+              child: Row(children: [
+                Expanded(child: Text(data.parts[e.key]!.name, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                _Step(
+                  e.value == 1 ? 'Take out of box' : 'One fewer',
+                  e.value == 1 ? Icons.delete_outline_rounded : Icons.remove_rounded,
+                  () {
                     store.setItem(box.id, e.key, e.value - 1);
                     if (e.value == 1) {
                       snack(context, 'Took ${data.parts[e.key]!.name} out', action: 'Undo', onAction: () => store.setItem(box.id, e.key, 1));
                     }
                   },
                 ),
-                Text('${e.value}', style: t.textTheme.titleMedium),
-                IconButton(tooltip: 'One more', icon: const Icon(Icons.add_rounded), onPressed: () => store.setItem(box.id, e.key, e.value + 1)),
+                SizedBox(width: 24, child: Text('${e.value}', textAlign: TextAlign.center, style: t.textTheme.titleSmall)),
+                _Step('One more', Icons.add_rounded, () => store.setItem(box.id, e.key, e.value + 1)),
               ]),
             ),
         section('History'),
-        if (history.isEmpty) const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Text('Scan its label, or press “It\'s here now”.')),
+        if (history.isEmpty) const Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Text('Scan its label, or press “It\'s here now”.')),
         for (var i = 0; i < history.length; i++) ...[
           if (i == 0 || dayLabel(history[i].at) != dayLabel(history[i - 1].at))
-            Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 4), child: Text(dayLabel(history[i].at), style: t.textTheme.labelLarge?.copyWith(color: t.colorScheme.onSurfaceVariant))),
+            Padding(padding: const EdgeInsets.fromLTRB(12, 4, 12, 0), child: Text(dayLabel(history[i].at), style: t.textTheme.labelLarge?.copyWith(color: t.colorScheme.onSurfaceVariant))),
           _TimelineRow(store, history[i], latest: i == 0, last: i == history.length - 1),
         ],
       ]),
     );
   }
+}
+
+class _Step extends StatelessWidget {
+  const _Step(this.label, this.icon, this.onPressed);
+  final String label;
+  final IconData icon;
+  final VoidCallback onPressed;
+  @override
+  Widget build(BuildContext context) => IconButton(
+        tooltip: label,
+        icon: Icon(icon, size: 18),
+        onPressed: onPressed,
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints.tightFor(width: 40, height: 36),
+        style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+      );
 }
 
 /// One entry of the shipping-style log: a dot on a line, then where, when and who.
@@ -278,24 +294,26 @@ class _TimelineRow extends StatelessWidget {
       child: IntrinsicHeight(
         child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           SizedBox(
-            width: 56,
+            width: 34,
             child: Column(children: [
-              Container(width: 2, height: 12, color: latest ? Colors.transparent : line),
+              Container(width: 2, height: 5, color: latest ? Colors.transparent : line),
               Container(
-                width: 16,
-                height: 16,
-                decoration: BoxDecoration(shape: BoxShape.circle, color: latest ? t.colorScheme.primary : t.colorScheme.surface, border: Border.all(color: latest ? t.colorScheme.primary : t.colorScheme.outline, width: 3)),
+                width: 11,
+                height: 11,
+                decoration: BoxDecoration(shape: BoxShape.circle, color: latest ? t.colorScheme.primary : t.colorScheme.surface, border: Border.all(color: latest ? t.colorScheme.primary : t.colorScheme.outline, width: 2)),
               ),
               Expanded(child: Container(width: 2, color: last ? Colors.transparent : line)),
             ]),
           ),
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(0, 8, 16, 12),
+              padding: const EdgeInsets.fromLTRB(0, 2, 12, 6),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(placeOf(scan), style: t.textTheme.bodyLarge?.copyWith(fontWeight: latest ? FontWeight.w700 : FontWeight.w500)),
-                Text('${clock(scan.at)} · ${store.data.personName(scan.person)}', style: t.textTheme.bodyMedium?.copyWith(color: t.colorScheme.onSurfaceVariant)),
-                if (scan.note.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text('“${scan.note}”', style: t.textTheme.bodyMedium)),
+                Text(placeOf(scan), maxLines: 1, overflow: TextOverflow.ellipsis, style: t.textTheme.bodyMedium?.copyWith(fontWeight: latest ? FontWeight.w700 : FontWeight.w500)),
+                Text(
+                  ['${clock(scan.at)} · ${store.data.personName(scan.person)}', if (scan.note.isNotEmpty) '“${scan.note}”'].join(' · '),
+                  style: t.textTheme.bodySmall?.copyWith(color: t.colorScheme.onSurfaceVariant),
+                ),
               ]),
             ),
           ),
