@@ -16,3 +16,4 @@ web/dist/
 # Gear web build
 gear/web/node_modules/
 gear/web/dist/
+.kotlin/
