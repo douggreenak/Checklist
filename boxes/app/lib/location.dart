@@ -13,7 +13,12 @@ class Locator {
   /// Why there is no location, in words for the user; null when it works.
   String? problem;
 
-  Future<bool> _allowed() async {
+  Future<bool>? _asking;
+
+  /// Everyone who needs permission waits on the same question; asking twice at once fails.
+  Future<bool> _allowed() => _asking ??= _ask().whenComplete(() => _asking = null);
+
+  Future<bool> _ask() async {
     if (!await Geolocator.isLocationServiceEnabled()) {
       problem = 'Location is turned off, so scans have no place on the map.';
       return false;
@@ -62,14 +67,23 @@ class Locator {
   }
 }
 
+/// "621 W 6th Ave, Anchorage". Phones differ in what they fill in, and "street" is often the whole address.
+String? shortAddress({String? number, String? road, String? street, String? city, String? region}) {
+  String clean(String? s) => s?.trim() ?? '';
+  var line = clean(road).isEmpty ? clean(street).split(',').first : '${clean(number)} ${clean(road)}'.trim();
+  final town = clean(city).isEmpty ? clean(region) : clean(city);
+  if (line == town) line = '';
+  final out = [line, town].where((s) => s.isNotEmpty).join(', ');
+  return out.isEmpty ? null : out;
+}
+
 /// A short street address for a position, using the phone's own geocoder.
 Future<String?> placeName(double lat, double lng) async {
   try {
     final marks = await Geocoding().placemarkFromCoordinates(lat, lng).timeout(const Duration(seconds: 8));
     if (marks.isEmpty) return null;
     final m = marks.first;
-    final parts = [m.street, m.locality].where((s) => s != null && s.isNotEmpty).toSet();
-    return parts.isEmpty ? m.administrativeArea : parts.join(', ');
+    return shortAddress(number: m.subThoroughfare, road: m.thoroughfare, street: m.street, city: m.locality, region: m.administrativeArea);
   } catch (_) {
     return null;
   }

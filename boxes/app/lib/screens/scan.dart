@@ -63,9 +63,12 @@ class _ScanScreenState extends State<ScanScreen> {
     final box = store.data.boxForCode(code);
     if (widget.attachTo != null) return _attach(code, box);
     if (box == null) return _unknown(code);
-    // The camera sees a label many times a second; log it once, then ignore it for a minute.
+    // The camera sees a label many times a second. Log it once; it counts again only after a minute out of view.
     final last = _recent[box.id];
-    if (last != null && DateTime.now().difference(last).inSeconds < 60) return;
+    if (last != null && DateTime.now().difference(last).inSeconds < 60) {
+      _recent[box.id] = DateTime.now();
+      return;
+    }
     await _log(box.id);
   }
 

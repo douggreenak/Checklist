@@ -1,0 +1,26 @@
+name: BoxTrack
+on:
+  push:
+    branches: [main]
+    paths: ['boxes/**', '.github/workflows/boxes.yml']
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: 3.50.4, channel: stable }
+      - run: php boxes/server/tests/api_test.php
+      - run: flutter test
+        working-directory: boxes/app
+
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: 3.50.4, channel: stable }
+      - run: flutter build ios --release --no-codesign
+        working-directory: boxes/app

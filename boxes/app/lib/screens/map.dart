@@ -19,7 +19,7 @@ Widget baseMap(BuildContext context, {required List<Widget> layers, required Lis
     options: MapOptions(
       initialCenter: fit.isEmpty ? const LatLng(39, -98) : fit.first,
       initialZoom: fit.isEmpty ? 3 : 15,
-      initialCameraFit: fit.length > 1 ? CameraFit.coordinates(coordinates: fit, padding: const EdgeInsets.all(48), maxZoom: 16) : null,
+      initialCameraFit: fit.length > 1 ? CameraFit.coordinates(coordinates: fit, padding: const EdgeInsets.fromLTRB(48, 48, 48, 100), maxZoom: 16) : null,
       interactionOptions: InteractionOptions(flags: interactive ? InteractiveFlag.all & ~InteractiveFlag.rotate : InteractiveFlag.none),
     ),
     children: [

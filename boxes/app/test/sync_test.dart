@@ -1,6 +1,7 @@
 // The app's data layer against the real server (boxes/server/api.php on a throwaway SQLite database).
 import 'dart:io';
 
+import 'package:boxtrack/location.dart';
 import 'package:boxtrack/models.dart';
 import 'package:boxtrack/store.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -100,6 +101,13 @@ void main() {
     expect(member.unsent, 1, reason: 'kept until they sign in again');
     owner.dispose();
     member.dispose();
+  });
+
+  test('addresses are short and do not repeat the city', () {
+    expect(shortAddress(number: '621', road: 'W 6th Ave', street: '621 W 6th Ave Suite A, Anchorage, AK 99501, USA', city: 'Anchorage'), '621 W 6th Ave, Anchorage');
+    expect(shortAddress(street: '621 W 6th Ave, Anchorage, AK 99501, USA', city: 'Anchorage'), '621 W 6th Ave, Anchorage');
+    expect(shortAddress(city: '', region: 'Alaska'), 'Alaska');
+    expect(shortAddress(), isNull);
   });
 
   test('server addresses and invites', () {
