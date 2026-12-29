@@ -27,30 +27,27 @@ async function swipe(p, selector, dx) {
 }
 const serverLists = async p => p.evaluate(async () => { const t = JSON.parse(localStorage.getItem('cl.token')); const r = await (await fetch('api.php?action=get', { headers: { Authorization: 'Bearer ' + t } })).json(); return r.json ? JSON.parse(r.json) : null; });
 
-/* 1. tasks + touch swipes */
+/* 1. tasks: buttons only */
 const A = await open(); const a = A.p;
 await login(a);
-await a.click('.fab:has-text("New list")'); await a.fill('.title-input', 'Swipe test');
+await a.click('.fab:has-text("New list")'); await a.fill('.title-input', 'Button test');
 for (const t of ['one', 'two', 'three']) { await a.click('.fab:has-text("Add task")'); await a.keyboard.type(t); }
 await a.waitForTimeout(200);
 ok(await a.locator('.task').count() === 3, 'three tasks created with Add task + typing');
-await swipe(a, '.task >> nth=0', 260);
-ok(await a.locator('.task').count() === 2 && await a.locator('.completed-head .badge').textContent() === '1', 'swipe right completes a task (moves to Completed 1)');
+await a.locator('.task .check >> nth=0').tap(); await a.waitForTimeout(400);
+ok(await a.locator('.task').count() === 2 && await a.locator('.completed-head .badge').textContent() === '1', 'the check button completes a task (moves to Completed 1)');
 const nLeft = await a.locator('.task').count();
+await swipe(a, '.task >> nth=0', 260);
 await swipe(a, '.task >> nth=0', -260);
-ok(await a.locator('.task').count() === nLeft, 'swiping left no longer deletes (delete is the ✕ button only)');
+ok(await a.locator('.task').count() === nLeft && await a.locator('.completed-head .badge').textContent() === '1', 'swiping a task either way does nothing');
 await a.locator('.task .del >> nth=0').click(); await a.waitForTimeout(300);
 ok(await a.locator('.task').count() === nLeft - 1, 'the ✕ button deletes a task immediately');
 await a.click('.completed-head'); await a.waitForTimeout(300);
 ok(await a.locator('.task.done').count() === 1, 'Completed section expands to show the finished task');
-await swipe(a, '.task.done >> nth=0', 260);
-ok(await a.locator('.task.done').count() === 0, 'swipe right on a completed task restores it');
+await a.locator('.task.done .check >> nth=0').tap(); await a.waitForTimeout(400);
+ok(await a.locator('.task.done').count() === 0, 'the check button restores a completed task');
 
-/* 1b. short swipes do nothing; reorder; total count */
-const nBefore = await a.locator('.task').count();
-await swipe(a, '.task >> nth=0', 80);
-await swipe(a, '.task >> nth=0', -80);
-ok(await a.locator('.task').count() === nBefore && await a.locator('.task.done').count() === 0, 'a swipe shorter than a third of the row does nothing');
+/* 1b. reorder; total count */
 ok((await a.textContent('.total-pill')).startsWith(String(await a.locator('.task').count())), 'total task count shown in the top bar');
 const texts = async () => a.locator('.task textarea').evaluateAll(els => els.map(e => e.value));
 const t0 = await texts();
@@ -125,7 +122,7 @@ ok(await a.evaluate(() => JSON.parse(localStorage.getItem('cl.settings')).black 
 /* 4. second browser sees the same lists (sync) */
 const B = await open({ viewport: { width: 1200, height: 800 } }); const b = B.p;
 await login(b);
-ok(await b.locator('.list-card .name', { hasText: 'Swipe test' }).count() === 1, 'a second browser signs in and sees the list');
+ok(await b.locator('.list-card .name', { hasText: 'Button test' }).count() === 1, 'a second browser signs in and sees the list');
 await b.locator('.list-card').first().click(); await b.waitForSelector('.task');
 await b.locator('.task textarea').first().click(); await b.keyboard.type(' from B'); await b.waitForTimeout(1500);
 await a.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await a.waitForTimeout(1200);
@@ -169,11 +166,11 @@ ok(await a.evaluate(() => localStorage.getItem('cl.lists') === null && localStor
     await p.click('.fab:has-text("Add task")');
     await p.locator('.task textarea').last().fill(`a long task number ${i} that wraps onto several lines of a narrow phone screen`);
   }
-  await p.evaluate(() => { document.querySelectorAll('.tasks > .swipe')[15].scrollIntoView(); document.querySelector('.main-pane').scrollTop -= 90; });
+  await p.evaluate(() => { document.querySelectorAll('.tasks > .task-wrap')[15].scrollIntoView(); document.querySelector('.main-pane').scrollTop -= 90; });
   await p.waitForTimeout(200);
   const top = () => p.evaluate(() => document.querySelector('.main-pane').scrollTop);
   const before = await top();
-  const box = await p.locator('.tasks > .swipe').nth(15).locator('.check').boundingBox();
+  const box = await p.locator('.tasks > .task-wrap').nth(15).locator('.check').boundingBox();
   await p.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2); // locator.tap() may scroll by itself
   await p.waitForTimeout(600);
   ok(Math.abs(await top() - before) < 5, `checking off keeps the scroll position (${before} -> ${await top()})`);

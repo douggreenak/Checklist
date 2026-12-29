@@ -7,11 +7,11 @@ A simple Android checklist app built for big, easy taps.
 **[Download the latest APK](https://github.com/douggreenak/Checklist/releases/latest)** – on your phone, open it and allow "install unknown apps" for your browser.
 
 - **Multiple colored lists** – a home screen of lists with progress bars (like Microsoft To Do); tap a list to open it, rename it by tapping its title, and pick its color (12 presets or any custom hue) from the ⋮ menu
-- **Swipe gestures** – swipe a task **right** to mark it done (or not done), **left** to delete it; swipe a list left to delete it
+- **Just buttons** – the check circle marks a task done (or not done); no swipe gestures to trigger by accident
 - **Completed tasks** – done tasks move into a collapsible "Completed" section with a count you can show or hide
 - **Large buttons** – 64dp check and delete buttons, a 72dp "Add" button
 - **Enter opens the next box** – press Enter after typing a task and a new one opens below it, ready to type
-- **Instant delete** – the red ✕ (or a left swipe) removes it right away, no "are you sure?" popup
+- **Instant delete** – the red ✕ removes it right away, no "are you sure?" popup
 - **Custom themes** – Settings (⚙ on the home screen) lets you choose System / Light / Dark, a theme color that tints the whole app, and a pure-black dark mode
 - **Password protected and synced** – sign in with a password; your lists are stored in a MySQL/MariaDB database through a small PHP API (see [`server/`](server/README.md)), so they sync between devices and aren't public. They're also cached on the phone so the app works offline
 - **Update check** – Settings → About → Check for updates looks at the GitHub releases, and a banner on the lists screen appears when a newer version is out

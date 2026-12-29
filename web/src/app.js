@@ -358,44 +358,6 @@ function progressBar(l) {
     (() => { const i = document.createElement('i'); i.style.width = total ? (done(l) / total * 100) + '%' : '0%'; return i; })());
 }
 
-/* ----- swipe (touch / pen) ----- */
-function swipeable(card, { right, rightLabel, rightIcon }) {
-  const wrap = h('div', { class: 'swipe' },
-    h('div', { class: 'swipe-bg' },
-      h('div', { class: 'l' }, icon(rightIcon || 'check'), rightLabel || '')),
-    card);
-  card.classList.add('swipe-card');
-  let sx = 0, sy = 0, dx = 0, active = false, tracking = false, pid = null;
-  const reset = () => { wrap.classList.add('snap'); card.style.transform = ''; wrap.classList.remove('dir-right'); };
-  card.addEventListener('pointerdown', e => {
-    if (e.pointerType === 'mouse' || e.target.closest('button')) return;
-    sx = e.clientX; sy = e.clientY; dx = 0; tracking = true; active = false; pid = e.pointerId; wrap.classList.remove('snap');
-  });
-  card.addEventListener('pointermove', e => {
-    if (!tracking || e.pointerId !== pid) return;
-    const mx = e.clientX - sx, my = e.clientY - sy;
-    if (!active) {
-      if (Math.abs(mx) > 12 && Math.abs(mx) > Math.abs(my) * 1.5) { active = true; try { card.setPointerCapture(pid); } catch { /* ignore */ } }
-      else if (Math.abs(my) > 12) { tracking = false; return; }
-      else return;
-    }
-    dx = Math.max(0, mx);   // swipe right only (done / not done); there is no swipe-to-delete
-    card.style.transform = `translateX(${dx}px)`;
-    wrap.classList.toggle('dir-right', dx > 8);
-  });
-  const end = () => {
-    if (!tracking) return;
-    tracking = false;
-    const w = wrap.offsetWidth, limit = w / 3; // must drag a third of the way across
-    if (active && dx > limit && right) { reset(); right(); }
-    else reset();
-    active = false;
-  };
-  card.addEventListener('pointerup', end);
-  card.addEventListener('pointercancel', end);
-  return wrap;
-}
-
 /* ----- list panel (home on phones, sidebar on desktop) ----- */
 function listCard(l, current) {
   const card = h('button', { class: 'list-card' + (current ? ' current' : ''), type: 'button', onclick: () => go('#/list/' + encodeURIComponent(l.id)) },
@@ -510,7 +472,7 @@ function taskRow(l, item, noDrag = false) {
     ta,
     item.c || noDrag ? null : h('button', { class: 'drag', type: 'button', 'aria-label': 'Drag to reorder', onpointerdown: e => startReorder(e, l, item) }, icon('drag')),
     h('button', { class: 'del', type: 'button', 'aria-label': 'Delete task', onclick: remove }, icon('close')));
-  const wrap = swipeable(card, { right: toggle, rightLabel: item.c ? 'Not done' : 'Done', rightIcon: item.c ? 'undo' : 'check' });
+  const wrap = h('div', { class: 'task-wrap' }, card);
   wrap.dataset.uid = item.uid;
   return wrap;
 }
@@ -520,7 +482,7 @@ function startReorder(e, l, item) {
   if (e.button > 0) return;
   e.preventDefault();
   const handle = e.currentTarget;
-  const wraps = [...document.querySelectorAll('.tasks > .swipe[data-uid]')].filter(w => l.items.some(i => String(i.uid) === w.dataset.uid && !i.c));
+  const wraps = [...document.querySelectorAll('.tasks > .task-wrap[data-uid]')].filter(w => l.items.some(i => String(i.uid) === w.dataset.uid && !i.c));
   const from = wraps.findIndex(w => w.dataset.uid === String(item.uid));
   if (from < 0 || wraps.length < 2) return;
   const scroller = handle.closest('.main-pane, .lists-panel') || document.scrollingElement;

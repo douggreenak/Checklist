@@ -41,17 +41,6 @@ class ChecklistScreenTest {
         list.showCompleted = true
         show(list)
         rule.onNode(hasScrollAction()).performScrollToIndex(15)
-        rule.onNode(hasTestTag("task-row") and hasAnyDescendant(hasText("task 15"))).performTouchInput { swipeRight() }
-        rule.waitForIdle()
-        assert(list.items[15].checked)
-        rule.onNodeWithText("task 16").assertIsDisplayed() // the view did not follow task 15 to the bottom
-    }
-
-    @Test fun tappingTheCircleOnTheTopRowKeepsThePlaceToo() {
-        val list = TaskList("t", (0 until 40).map { Item("task $it") })
-        list.showCompleted = true
-        show(list)
-        rule.onNode(hasScrollAction()).performScrollToIndex(15)
         val circle = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox)
         rule.onNode(circle and hasAnyAncestor(hasTestTag("task-row") and hasAnyDescendant(hasText("task 15")))).performClick()
         rule.waitForIdle()
@@ -59,10 +48,19 @@ class ChecklistScreenTest {
         rule.onNodeWithText("task 16").assertIsDisplayed()
     }
 
-    @Test fun swipeRightCompletesAndCompletedSectionShows() {
+    @Test fun swipingDoesNothing() {
         val list = TaskList("t", listOf(Item("milk")))
         show(list)
         rule.onNodeWithTag("task-row").performTouchInput { swipeRight() }
+        rule.onNodeWithTag("task-row").performTouchInput { swipeLeft() }
+        rule.waitForIdle()
+        assert(list.items.size == 1 && !list.items[0].checked)
+    }
+
+    @Test fun checkCircleCompletesAndCompletedSectionShows() {
+        val list = TaskList("t", listOf(Item("milk")))
+        show(list)
+        rule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox)).performClick()
         rule.waitForIdle()
         assert(list.items[0].checked)
         rule.onNodeWithText("Completed", substring = true).assertExists().performClick()

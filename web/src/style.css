@@ -95,16 +95,7 @@ svg { width:24px; height:24px; fill:currentColor; flex:none; }
 
 /* ---------- list cards ---------- */
 .stack { display:flex; flex-direction:column; gap:14px; }
-.swipe { position:relative; border-radius:var(--shape-xl); overflow:hidden; touch-action:pan-y; }
-.swipe-bg { position:absolute; inset:0; display:flex; align-items:center; justify-content:space-between; padding:0 28px; font-weight:700; font-size:1.15rem; color:#fff; opacity:0; }
-.swipe-bg .left { display:flex; align-items:center; gap:10px; background:#2e7d4f; }
-.swipe-bg .l,.swipe-bg .r { display:flex; align-items:center; gap:10px; }
-.swipe.dir-right .swipe-bg { background:#2e7d4f; opacity:1; }
-.swipe.dir-left .swipe-bg { background:#c62828; opacity:1; }
-.swipe.dir-right .swipe-bg .r,.swipe.dir-left .swipe-bg .l { visibility:hidden; }
-.swipe > .swipe-card { position:relative; }
-.swipe.snap > .swipe-card { transition:transform .4s var(--spring); }
-.swipe.leaving { animation:leave .26s var(--ease) forwards; }
+.task-wrap { position:relative; border-radius:var(--shape-xl); overflow:hidden; touch-action:pan-y; }  /* swipes do nothing, and are not taken as "back" */
 
 .list-card { display:block; width:100%; text-align:left; border:0; padding:22px; border-radius:var(--shape-xl); background:color-mix(in srgb,var(--primary-container) 40%,var(--surface)); color:var(--on-primary-container); transition:border-radius .45s var(--spring),transform .35s var(--spring),box-shadow .2s; }
 .list-card:hover { border-radius:var(--shape-xxl); }
@@ -215,7 +206,6 @@ dialog .swatch { width:68px; height:68px; }
 
 /* ---------- motion ---------- */
 @keyframes enter { from { opacity:0; transform:translateY(12px) scale(.96); } to { opacity:1; transform:none; } }
-@keyframes leave { to { opacity:0; transform:scale(.92); height:0; margin:0; } }
 @media (prefers-reduced-motion:reduce) { *,*::before,*::after { animation-duration:.01ms !important; transition-duration:.01ms !important; } }
 
 .mt14 { margin-top:14px; }
@@ -225,8 +215,8 @@ dialog .swatch { width:68px; height:68px; }
 .drag { width:56px; align-self:stretch; border:0; background:transparent; color:var(--on-surface-variant); display:grid; place-items:center; flex:none; touch-action:none; cursor:grab; border-radius:20px; }
 .drag svg { width:32px; height:32px; }
 .drag:hover { background:color-mix(in srgb,var(--on-surface) 8%,transparent); }
-.swipe.shifting { transition:transform .22s var(--ease); }
-.swipe.dragging { z-index:5; box-shadow:0 12px 32px rgba(0,0,0,.28); transition:none; cursor:grabbing; }
+.task-wrap.shifting { transition:transform .22s var(--ease); }
+.task-wrap.dragging { z-index:5; box-shadow:0 12px 32px rgba(0,0,0,.28); transition:none; cursor:grabbing; }
 
 /* ---------- all tasks ---------- */
 .all-title { color:var(--primary); margin:4px 0 0; }

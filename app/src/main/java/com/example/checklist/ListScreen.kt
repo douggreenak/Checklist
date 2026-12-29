@@ -272,29 +272,23 @@ internal fun TaskRow(
     beforeToggle: () -> Unit = {}
 ) {
     val toggle = { beforeToggle(); item.checked = !item.checked }
-    SwipeRow(
-        rightLabel = if (item.checked) "Not done" else "Done",
-        rightIcon = if (item.checked) R.drawable.ic_undo else R.drawable.ic_check,
-        onSwipeRight = toggle,
-        modifier = modifier.testTag("task-row")
+    Surface(
+        modifier = modifier.testTag("task-row"),
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
-        Surface(
-            color = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(20.dp),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 100.dp).height(IntrinsicSize.Min).padding(start = 4.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 100.dp).height(IntrinsicSize.Min).padding(start = 4.dp, end = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                CheckCircle(item.checked, accent, toggle)
-                TaskField(item, requestFocus, onFocused, onEnter, Modifier.weight(1f).padding(horizontal = 6.dp, vertical = 10.dp))
-                if (reorder != null) DragHandle(reorder)
-                IconButton(
-                    onClick = { list.items.remove(item) },
-                    modifier = Modifier.size(68.dp).clip(CircleShape).background(DeleteRed.copy(alpha = 0.12f))
-                ) { Icon(painterResource(R.drawable.ic_close), "Delete task", tint = DeleteRed, modifier = Modifier.size(32.dp)) }
-            }
+            CheckCircle(item.checked, accent, toggle)
+            TaskField(item, requestFocus, onFocused, onEnter, Modifier.weight(1f).padding(horizontal = 6.dp, vertical = 10.dp))
+            if (reorder != null) DragHandle(reorder)
+            IconButton(
+                onClick = { list.items.remove(item) },
+                modifier = Modifier.size(68.dp).clip(CircleShape).background(DeleteRed.copy(alpha = 0.12f))
+            ) { Icon(painterResource(R.drawable.ic_close), "Delete task", tint = DeleteRed, modifier = Modifier.size(32.dp)) }
         }
     }
 }
