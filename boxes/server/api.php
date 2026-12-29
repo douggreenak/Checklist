@@ -89,8 +89,10 @@ function applyOp(PDO $pdo, array $op, array $me): bool {
             if ($at <= 0 || $at > $now + 300000) $at = $now; // a phone with a wrong clock can't log the future
             $lat = coord($v['lat'] ?? null, 90); $lng = coord($v['lng'] ?? null, 180);
             if ($lat === null || $lng === null) $lat = $lng = null;
+            $by = $me['id']; // the owner may name who scanned, so that undoing a delete keeps it
+            if ($me['role'] === 'owner' && is_string($v['person'] ?? null) && $exists('box_people', str($v['person'], 40))) $by = str($v['person'], 40);
             q($pdo, 'INSERT INTO box_scans (id, box_id, at_ms, lat, lng, acc, place, note, person_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                [$id, $box, $at, $lat, $lng, coord($v['acc'] ?? null, 1e7), str($v['place'] ?? '', 200), str($v['note'] ?? '', 1000), $me['id']]);
+                [$id, $box, $at, $lat, $lng, coord($v['acc'] ?? null, 1e7), str($v['place'] ?? '', 200), str($v['note'] ?? '', 1000), $by]);
             return false;
         case 'scan.set':
             $clean = [];
@@ -210,6 +212,9 @@ try {
 
     $me = null;
     $p = explode('.', bearer(), 3);
+    // A sign-in from the Gear web app (same password, same server) counts as the owner.
+    if (count($p) === 2 && ctype_digit($p[0]) && (int)$p[0] >= time() && hash_equals(hash_hmac('sha256', $p[0], $cfg['token_secret'] . $ownerHash), $p[1]))
+        $me = ['id' => 'web', 'name' => 'Web', 'role' => 'owner'];
     if (count($p) === 3 && ctype_digit($p[0]) && (int)$p[0] >= time()) {
         $row = q($pdo, 'SELECT * FROM box_people WHERE id = ? AND revoked = 0', [$p[1]])->fetch(PDO::FETCH_ASSOC);
         if ($row && hash_equals(hash_hmac('sha256', $p[0] . '.' . $p[1], $secretFor($row)), $p[2])) $me = $row;

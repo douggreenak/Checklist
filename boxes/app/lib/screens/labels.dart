@@ -57,7 +57,7 @@ String printable(String s) => String.fromCharCodes(s.runes.map((r) => r < 256 ? 
 
 Future<void> printLabels(Store store, List<Box> boxes) {
   final labels = [for (final b in boxes) (name: printable(b.title), code: labelFor(store, b))];
-  return Printing.layoutPdf(name: 'BoxTrack labels', onLayout: (format) async => Uint8List.fromList(await labelSheet(labels, format)));
+  return Printing.layoutPdf(name: 'Gear labels', onLayout: (format) async => Uint8List.fromList(await labelSheet(labels, format)));
 }
 
 Future<void> showLabel(BuildContext context, Store store, Box box) {

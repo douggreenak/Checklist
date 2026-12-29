@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# Builds the Gear web app and uploads it over SFTP into its own folder, next to the checklist folder
-# (it reads the database settings from ../checklist/config.php). One connection for everything.
+# Builds the Gear web app and uploads it, and the box server, over SFTP into their folders next to the checklist
+# folder (both read the database settings from ../checklist/config.php). One connection for everything.
 # Usage: SFTP_TARGET=user@host SFTP_KEY=~/.ssh/key SFTP_DIR=public_html/gear ./gear/deploy.sh
 set -euo pipefail
-: "${SFTP_TARGET:?set SFTP_TARGET, e.g. user@host}" "${SFTP_DIR:=public_html/gear}"
+: "${SFTP_TARGET:?set SFTP_TARGET, e.g. user@host}" "${SFTP_DIR:=public_html/gear}" "${BOXES_DIR:=public_html/boxes}"
 cd "$(dirname "$0")" && node web/build.mjs
 {
+  # The box server (used by the phone app and the web app) goes in its own folder beside it.
+  echo "-mkdir $BOXES_DIR"
+  for f in .htaccess api.php index.html; do echo "put ../boxes/server/$f $BOXES_DIR/$f"; done
   echo "-mkdir $SFTP_DIR"
   echo "-mkdir $SFTP_DIR/fonts"
   echo "put server/.htaccess $SFTP_DIR/.htaccess"

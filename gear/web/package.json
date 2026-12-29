@@ -11,5 +11,9 @@
   "devDependencies": {
     "esbuild": "^0.28.2",
     "playwright-core": "^1.66.1"
+  },
+  "dependencies": {
+    "leaflet": "^1.9.4",
+    "qrcode-generator": "^2.0.4"
   }
 }

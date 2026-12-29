@@ -45,7 +45,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Join this BoxTrack?'),
+        title: const Text('Join this Gear?'),
         content: Text(invite.server),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
@@ -82,7 +82,7 @@ class _LoginScreenState extends State<LoginScreen> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Icon(Icons.qr_code_scanner_rounded, size: 64, color: t.colorScheme.primary),
                 const SizedBox(height: 12),
-                Text('BoxTrack', style: t.textTheme.headlineLarge?.copyWith(fontWeight: FontWeight.w800), textAlign: TextAlign.center),
+                Text('Gear', style: t.textTheme.headlineLarge?.copyWith(fontWeight: FontWeight.w800), textAlign: TextAlign.center),
                 const SizedBox(height: 4),
                 Text('Scan boxes. See where they have been.', style: t.textTheme.bodyLarge, textAlign: TextAlign.center),
                 const SizedBox(height: 28),

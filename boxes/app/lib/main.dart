@@ -58,7 +58,7 @@ class _BoxTrackAppState extends State<BoxTrackApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-        title: 'BoxTrack',
+        title: 'Gear',
         navigatorKey: _navigator,
         debugShowCheckedModeBanner: false,
         theme: appTheme(Brightness.light),

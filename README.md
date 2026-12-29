@@ -43,9 +43,10 @@ scheme generated from each list's color.
 A separate web app for tracking equipment and grouping it into kits, with packing check-off, keyboard shortcuts
 and one-click "send to Checklist". See [`gear/`](gear/README.md).
 
-## BoxTrack (phone app)
+## Gear phone app
 
-Scan labels on boxes and bags and see where each one has been, on Android and iPhone. See [`boxes/`](boxes/README.md).
+Scan labels on boxes and bags and see where each one has been, on Android and iPhone. Part of Gear; see
+[`boxes/`](boxes/README.md).
 
 ## Build and test
 

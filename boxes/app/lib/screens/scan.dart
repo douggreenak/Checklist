@@ -177,7 +177,7 @@ class _ScanScreenState extends State<ScanScreen> {
                 controller: _camera,
                 onDetect: _detected,
                 errorBuilder: (context, error) => Empty(Icons.no_photography_rounded, "Can't use the camera",
-                    'Allow camera access for BoxTrack in the phone settings, or pick the box from the list.',
+                    'Allow camera access for Gear in the phone settings, or pick the box from the list.',
                     action: attaching ? null : FilledButton(onPressed: _pickBox, child: const Text('Pick a box'))),
               ),
               IgnorePointer(

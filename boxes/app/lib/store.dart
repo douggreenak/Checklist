@@ -25,6 +25,7 @@ class ApiException implements Exception {
 String normalizeServer(String input) {
   var s = input.trim().replaceAll(RegExp(r'/+$'), '');
   s = s.replaceAll(RegExp(r'/(api\.php|index\.html)$'), '');
+  s = s.replaceAll(RegExp(r'/gear$'), '/boxes'); // the web app's address works too
   if (s.isEmpty) throw ApiException(0, 'Enter the server address');
   if (!s.contains('://')) s = 'https://$s';
   final uri = Uri.tryParse(s);

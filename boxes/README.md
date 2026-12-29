@@ -1,8 +1,8 @@
-# BoxTrack
+# Gear phone app (boxes)
 
-A phone app (Android and iPhone) for scanning labels on boxes and bags and keeping a log of where each one was,
-when, and who scanned it, with a map. Separate from the Checklist app. It shares the database with the
-[Gear](../gear/README.md) web app, so a box can hold parts from your gear list.
+The phone half of [Gear](../gear/README.md), for Android and iPhone: scan labels on boxes and bags and keep a log
+of where each one was, when, and who scanned it, with a map. The same boxes show in the Gear web app. Separate from
+the Checklist app.
 
 ## Using it
 
@@ -13,7 +13,7 @@ when, and who scanned it, with a map. Separate from the Checklist app. It shares
 - **A box** shows where it is, its trail on a map, its contents (with a check-off mode) and its history.
   "It's here now" logs it without scanning.
 - **Map** shows where every box was last seen.
-- **Kits** (made in the Gear web app) show which box each part is in, and what isn't in any box.
+- **Kits** (made or imported in the Gear web app) show which box each part is in, and what isn't in any box.
 - **Labels:** print one from a box, or all of them from Settings.
 - **Offline:** scans are saved on the phone and sent when there is signal.
 
@@ -50,7 +50,7 @@ Debug builds accept an `http://` server for testing; release builds require `htt
 `app/android/gradle.properties` keeps the build's memory small on purpose. Flutter's default (8 GB heap) pushed
 the Linux server into swap and it had to be rebooted.
 
-Deploy the server: upload `server/api.php`, `server/.htaccess` and `server/index.html` to `public_html/boxes/`.
+Deploy the server with `../gear/deploy.sh`, which uploads it along with the web app.
 
 ## Privacy
 

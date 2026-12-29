@@ -23,6 +23,8 @@ cpSync(join(repo, 'web/dist'), join(root, 'checklist'), { recursive: true });
 for (const f of ['api.php', 'merge.php']) cpSync(join(repo, 'server', f), join(root, 'checklist', f));
 cpSync(join(repo, 'gear/web/dist'), join(root, 'gear'), { recursive: true });
 cpSync(join(repo, 'gear/server/api.php'), join(root, 'gear/api.php'));
+mkdirSync(join(root, 'boxes'));
+cpSync(join(repo, 'boxes/server/api.php'), join(root, 'boxes/api.php'));
 const hash = execFileSync('php', ['-r', `echo password_hash('${PASSWORD}', PASSWORD_DEFAULT);`]).toString();
 const php = v => "'" + v.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'";
 writeFileSync(join(root, 'checklist/config.php'), `<?php return ['dsn' => ${php(process.env.TEST_DSN || 'sqlite:' + join(root, 'db.sqlite'))},
@@ -116,6 +118,7 @@ try {
   const inDb = async () => { await settle(); return state(); };
   const kitId = async name => (await inDb()).kits.find(k => k.name === name).id;
 
+  await page.route('https://tile.openstreetmap.org/**', r => r.abort());
   await page.goto(site + '/gear/');
   await test('signs in', async () => {
     await page.getByLabel('Password').fill(PASSWORD);
@@ -304,6 +307,129 @@ try {
     console.log(`       ${ms.toFixed(0)} ms per change`);
     assert.ok(ms < 60);
   });
+  const boxState = () => call('/boxes/api.php?action=state');
+  const phone = (await call('/boxes/api.php?action=login', { password: PASSWORD, name: 'Sam' }, '')).token;
+  const list = (id, name, texts) => ({ id, name, argb: 0, lu: Date.now(), dead: 0, del: {}, showCompleted: false,
+    items: texts.map((t, n) => ({ i: id + n, t, tu: 1, c: n === 0, cu: 1, o: n, ou: 1 })) });
+  await test('the Gear sign-in works for boxes; a made-up token does not', async () => {
+    assert.equal((await boxState()).code, 200);
+    assert.equal((await call('/boxes/api.php?action=state', null, '9999999999.abc')).code, 401);
+  });
+  await call('/checklist/api.php?action=sync', { doc: [
+    list('camp', 'Camping', ['Tent', '2x Lantern', 'Stove', 'stove', 'Peg #4']),
+    list('film', 'Film day', ['lantern x3', 'Camera'])] });
+  const importDialog = page.locator('dialog .import');
+  const openImport = async () => { await press('Escape', 'g', 'l', 'i'); await importDialog.locator('.pick', { hasText: 'Camping' }).waitFor(); };
+  const tick = name => importDialog.locator('.pick', { hasText: name }).locator('input').check();
+  await test('imports Checklist lists as kits, sharing parts and reading quantities', async () => {
+    await page.reload();
+    await saved();
+    await openImport();
+    await tick('Camping'); await tick('Film day');
+    await importDialog.getByRole('button', { name: 'Import' }).click();
+    const s = await inDb();
+    const part = n => s.parts.filter(p => p.name.toLowerCase() === n.toLowerCase());
+    assert.equal(part('lantern').length, 1);
+    assert.equal(part('lantern')[0].qty, 3);
+    assert.equal(part('stove')[0].qty, 2, 'repeated lines add up');
+    assert.equal(part('Peg #4').length, 1, '# in a task is part of the name');
+    const camp = s.kits.find(k => k.name === 'Camping');
+    assert.equal(s.links.filter(l => l.kit === camp.id).length, 4);
+  });
+  await test('importing the same list again adds nothing, and Checklist is left alone', async () => {
+    await openImport();
+    await tick('Camping');
+    await importDialog.getByText('Everything in these lists is already there.').waitFor();
+    assert.equal(await importDialog.getByRole('button', { name: 'Import' }).isDisabled(), true);
+    await press('Escape');
+    const lists = (await call('/checklist/api.php?action=get')).doc;
+    assert.equal(lists.find(l => l.id === 'camp').items.length, 5);
+  });
+  await test('imports a list as a box, which the phone app sees; undo takes it back', async () => {
+    await openImport();
+    await tick('Film day');
+    await importDialog.getByLabel('Import as').selectOption('box');
+    await importDialog.getByRole('button', { name: 'Import' }).click();
+    await page.locator('.page input.title').waitFor();
+    await settle();
+    let s = await boxState();
+    const box = s.boxes.find(b => b.name === 'Film day');
+    assert.equal(s.items.filter(i => i.box === box.id).length, 2);
+    assert.match(s.codes.find(c => c.box === box.id)?.code || 'x', /\/boxes\/\?b=[A-Z0-9]{8}$|^x$/);
+    await press('Control+z');
+    await settle();
+    s = await boxState();
+    assert.equal(s.boxes.find(b => b.id === box.id).archived, 1);
+    assert.equal(s.items.filter(i => i.box === box.id).length, 0);
+    await press('Control+Shift+z');
+    await settle();
+    assert.equal((await boxState()).boxes.find(b => b.id === box.id).archived, 0);
+  });
+  await test('makes a box, fills it, and shows where the parts are', async () => {
+    await press('Escape', 'g', 'b');
+    await press('n');
+    await type('Red case');
+    await page.locator('.brow', { hasText: 'Red case' }).click();
+    await press('n');
+    await type('2x Lantern');
+    await type('Brand new thing');
+    await settle();
+    const s = await boxState();
+    const box = s.boxes.find(b => b.name === 'Red case');
+    assert.equal(s.items.filter(i => i.box === box.id).length, 2);
+    assert.ok(s.parts.some(p => p.name === 'Brand new thing'));
+    assert.match(s.codes.find(c => c.box === box.id).code, /\/boxes\/\?b=[A-Z0-9]{8}$/);
+    await press('Escape', 'g', 'l');
+    await row('Brand new thing').locator('.chip.inbox', { hasText: 'Red case' }).waitFor();
+  });
+  await test('phone scans show on the box, its trail and the map', async () => {
+    const box = (await boxState()).boxes.find(b => b.name === 'Red case');
+    const scan = (id, mins, lat, place) => ({ op: 'scan.add', id, box: box.id, v: { at: Date.now() - mins * 60000, lat, lng: -149.9, place } });
+    await call('/boxes/api.php?action=ops', { ops: [scan('s1', 90, 61.2, 'Hangar'), scan('s2', 1, 61.21, 'Workshop')] }, phone);
+    await page.goto(site + '/gear/#/box/' + box.id);
+    await page.getByText('Workshop · 1 min ago by Sam').waitFor({ timeout: 8000 });
+    assert.equal(await page.locator('.map .pin').count(), 2);
+    await page.waitForFunction(() => document.querySelector('.map path.leaflet-interactive')?.getBoundingClientRect().height > 40);
+    assert.ok(await page.evaluate(() => document.querySelector('.map .leaflet-overlay-pane svg').getBoundingClientRect().width > 300), 'trail line is not clipped');
+    await page.getByRole('button', { name: 'Delete this entry' }).first().click();
+    await page.getByText(/Hangar · 1 h ago/).waitFor();
+    await press('Control+z');
+    assert.equal(await page.locator('#toast').innerText(), 'Undid: delete entry');
+    await settle();
+    assert.equal((await boxState()).scans.find(s => s.id === 's2').person, (await boxState()).scans.find(s => s.id === 's1').person, 'undo keeps who scanned');
+    await press('g', 'm');
+    await page.locator('.map.full .pin').waitFor();
+  });
+  await test('prints a label with a QR code', async () => {
+    await press('g', 'b');
+    await page.evaluate(() => { window.print = () => { window.printed = true; }; });
+    await page.getByRole('button', { name: 'Print all labels' }).click();
+    assert.equal(await page.evaluate(() => window.printed), true);
+    await page.emulateMedia({ media: 'print' });
+    assert.ok((await page.locator('#print .label:visible svg path').count()) >= 2);
+    await page.emulateMedia({ media: 'screen' });
+  });
+  await test('boxes fit a phone screen', async () => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    for (const hash of ['#/boxes', '#/box/' + (await boxState()).boxes.find(b => b.name === 'Red case').id, '#/map']) {
+      await page.goto(site + '/gear/' + hash);
+      await page.locator('.page header').waitFor();
+      assert.equal(await page.evaluate(() => document.querySelector('main').scrollWidth <= innerWidth), true, hash);
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+  });
+  if (process.env.SHOTS) {
+    const red = (await boxState()).boxes.find(b => b.name === 'Red case').id;
+    for (const [n, hash] of [['boxes', '#/boxes'], ['box', '#/box/' + red], ['lib', '#/library']]) {
+      await page.goto(site + '/gear/' + hash); await page.waitForTimeout(600);
+      await page.screenshot({ path: `${process.env.SHOTS}/${n}.png` });
+    }
+    await page.keyboard.press('i'); await page.locator('dialog .pick').first().waitFor();
+    await page.locator('dialog .pick input').first().check();
+    await page.screenshot({ path: `${process.env.SHOTS}/import.png` });
+    await page.keyboard.press('Escape');
+  }
+  await page.goto(site + '/gear/#/boxes');
   await test('no script errors', async () => assert.deepEqual(problems.filter(p => !/Failed to load resource|ERR_INTERNET/.test(p)), []));
 } finally {
   await browser?.close();

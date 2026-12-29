@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>BoxTrack</string>
+	<string>Gear</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -67,9 +67,9 @@
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>BoxTrack uses the camera to scan the labels on your boxes.</string>
+	<string>Gear uses the camera to scan the labels on your boxes.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>BoxTrack records where a box is when you scan it.</string>
+	<string>Gear records where a box is when you scan it.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 </dict>

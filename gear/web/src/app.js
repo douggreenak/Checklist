@@ -1,39 +1,12 @@
-import { ICONS } from '../../../web/src/icons.js';
 import * as store from './store.js';
 import { sendToChecklist } from './checklist.js';
+import { h, icon, hex, byName, fold, matches, plural, parseEntry, PALETTE } from './dom.js';
+import * as boxes from './boxes.js';
+import { openImport } from './import.js';
 
-const { LS, commit, newId, linkKey } = store;
+const { LS, commit, newId, linkKey, itemKey } = store;
 
-/* ================= small helpers (text is always set as text, never as HTML) ================= */
-function h(tag, props = {}, ...kids) {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) {
-    if (v == null || v === false) continue;
-    if (k === 'class') el.className = v;
-    else if (k === 'text') el.textContent = v;
-    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-    else el.setAttribute(k, v === true ? '' : v);
-  }
-  for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid);
-  return el;
-}
-function icon(name) {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', '0 -960 960 960');
-  svg.setAttribute('aria-hidden', 'true');
-  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  p.setAttribute('d', ICONS[name]);
-  svg.append(p);
-  return svg;
-}
 const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl';
-const PALETTE = [0xFF1E7BE0, 0xFF00897B, 0xFF3FA34D, 0xFFE8710A, 0xFFD81B60, 0xFFE53935,
-  0xFF00ACC1, 0xFF7CB342, 0xFFFDD835, 0xFF546E7A, 0xFF6D4C41, 0xFF827717].map(n => n | 0);
-const hex = n => '#' + (n & 0xFFFFFF).toString(16).padStart(6, '0');
-const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
-const fold = s => s.toLocaleLowerCase();
-const matches = (text, query) => fold(query).split(/\s+/).every(w => fold(text).includes(w));
-const plural = (n, one) => `${n} ${n === 1 ? one : one + 's'}`;
 const wide = window.matchMedia('(min-width: 860px)');
 
 /* ================= reading the data ================= */
@@ -64,11 +37,12 @@ const packedUnits = id => linksOfPart(id).reduce((n, l) => n + (l.packed ? l.qty
 const ui = { view: 'home', kit: null, cursor: null, selected: new Set(), anchor: null, filter: '', sugg: [], suggAt: 0, sending: false };
 const currentKit = () => (ui.view === 'kit' ? store.data.kits.get(ui.kit) : null);
 
+const BOX_VIEWS = ['boxes', 'box', 'map'];
 function readRoute() {
-  const m = location.hash.match(/^#\/kit\/([A-Za-z0-9-]+)$/);
-  const view = m ? 'kit' : location.hash === '#/library' ? 'library' : 'home';
-  const kit = m ? m[1] : null;
-  if (view !== ui.view || kit !== ui.kit) Object.assign(ui, { view, kit, cursor: null, selected: new Set(), anchor: null, filter: '', sugg: [] });
+  const m = location.hash.match(/^#\/(kit|box)\/([A-Za-z0-9-]+)$/);
+  const view = m ? m[1] : { '#/library': 'library', '#/boxes': 'boxes', '#/map': 'map' }[location.hash] || 'home';
+  const kit = m?.[1] === 'kit' ? m[2] : null, box = m?.[1] === 'box' ? m[2] : null;
+  if (view !== ui.view || kit !== ui.kit || box !== ui.box) Object.assign(ui, { view, kit, box, cursor: null, selected: new Set(), anchor: null, filter: '', sugg: [] });
 }
 function go(hash) {
   if (location.hash !== hash) history.pushState(null, '', hash || location.pathname);
@@ -79,6 +53,56 @@ function go(hash) {
 }
 window.addEventListener('popstate', () => go(location.hash));
 const openKit = id => go('#/kit/' + id);
+const openBox = id => go('#/box/' + id);
+
+/* ---------- box pages ---------- */
+let pageView = null, pageKey = '';
+const pageCtx = {
+  go, toast: (text, undoable) => toast(text, undoable),
+  header: (title, ...actions) => h('header', {},
+    h('button', { class: 'icon back', type: 'button', 'aria-label': 'Back', onclick: () => go(ui.view === 'box' ? '#/boxes' : '') }, icon('arrow_back')),
+    typeof title === 'string' ? h('h1', { class: 'title', text: title }) : title,
+    h('div', { class: 'actions' }, actions)),
+};
+function renderPage() {
+  const isPage = BOX_VIEWS.includes(ui.view);
+  el.inner.hidden = isPage;
+  el.page.hidden = !isPage;
+  if (isPage) el.bulk.hidden = true;
+  const key = isPage ? ui.view + (ui.box || '') : '';
+  if (key !== pageKey) {
+    pageView?.destroy?.();
+    pageView = null; pageKey = key;
+    el.page.replaceChildren();
+    if (ui.view === 'boxes') pageView = boxes.listView(el.page, pageCtx);
+    if (ui.view === 'box') pageView = boxes.boxView(el.page, pageCtx, ui.box);
+    if (ui.view === 'map') pageView = boxes.mapView(el.page, pageCtx);
+  }
+  pageView?.update();
+}
+const startImport = preset => openImport({
+  dialog, toast,
+  imported: (as, plan) => {
+    if (as === 'box') go(plan.made > 1 || !plan.first.id ? '#/boxes' : '#/box/' + plan.first.id);
+    else if (as === 'kit' && plan.first.id) openKit(plan.first.id);
+    else if (as === 'part') go('#/library');
+  },
+}, preset);
+/** Puts the chosen parts in a box. */
+function boxPicker(ids) {
+  if (!ids.length) return;
+  const what = ids.length === 1 ? partName(store.data.parts.get(ids[0])) : plural(ids.length, 'part');
+  const put = (box, name) => {
+    const ops = ids.filter(id => !store.data.items.has(itemKey(box, id))).map(part => ({ op: 'item.set', box, part, v: { qty: 1 } }));
+    ui.selected.clear();
+    if (ops.length) { commit('Put in box', ops); toast(`Put ${what} in ${name}`, true); } else toast('Already in ' + name);
+    renderList();
+  };
+  chooser(`Put ${what} in which box?`, q => [
+    ...boxes.activeBoxes().filter(b => !q || matches(b.name, q)).map(b => ({ label: boxes.boxName(b), color: b.color, run: () => put(b.id, boxes.boxName(b)) })),
+    { label: q ? `New box “${q}”` : 'New box', run: () => { const name = q || 'New box'; put(boxes.createBox(name), name); } },
+  ]);
+}
 
 /** The rows on screen, grouped by category, in the order the arrow keys move through them. */
 function visibleGroups() {
@@ -190,15 +214,6 @@ async function send(kit) {
 }
 
 /* ================= quick add ================= */
-/** "2x LiPo battery #Power" -> { qty: 2, name: "LiPo battery", category: "Power" } */
-function parseEntry(line) {
-  let name = line.trim(), qty = 1, category = '';
-  const hash = name.match(/(^|\s)#(.*)$/);
-  if (hash) { category = hash[2].trim(); name = name.slice(0, hash.index).trim(); }
-  const count = name.match(/^(\d{1,4})\s*[x×*]\s+/i) || name.match(/\s+[x×*]\s*(\d{1,4})$/i);
-  if (count) { qty = Math.max(1, +count[1]); name = (count.index ? name.slice(0, count.index) : name.slice(count[0].length)).trim(); }
-  return { name: name.slice(0, 200), qty, category: category.slice(0, 80) };
-}
 const exactPart = name => parts().find(p => fold(p.name.trim()) === fold(name));
 
 /** Ops that add one typed line. `part` is an existing part picked from the suggestions. */
@@ -334,8 +349,10 @@ function buildShell() {
   el.bulk = h('div', { class: 'bulk', hidden: true });
   el.nav = h('nav', { 'aria-label': 'Kits' });
   el.status = h('span', { class: 'status', role: 'status' });
+  el.page = h('div', { class: 'inner page', hidden: true });
+  pageView?.destroy?.(); pageView = null; pageKey = '';
   el.main = h('main', {},
-    h('div', { class: 'inner' },
+    el.inner = h('div', { class: 'inner' },
       h('header', {},
         h('button', { class: 'icon back', type: 'button', 'aria-label': 'Back', onclick: () => go('') }, icon('arrow_back')),
         el.heading, el.title, el.actions),
@@ -344,6 +361,7 @@ function buildShell() {
         h('div', { class: 'addwrap' }, icon('add'), el.add, el.sugg),
         el.filter),
       el.list),
+    el.page,
     el.bulk);
   el.side = h('aside', {},
     h('div', { class: 'brand' }, h('h1', { text: 'Gear' }),
@@ -355,6 +373,7 @@ function buildShell() {
         h('button', { type: 'button', class: 'link keys', onclick: showHelp, text: 'Shortcuts (?)' }),
         h('button', { type: 'button', class: 'link', onclick: cycleTheme, text: 'Theme' }),
         h('a', { class: 'link', href: '../checklist/', text: 'Checklist' }),
+        h('a', { class: 'link', href: 'https://github.com/douggreenak/Checklist/releases', target: '_blank', rel: 'noopener', text: 'Phone app' }),
         h('button', { type: 'button', class: 'link', onclick: signOut, text: 'Sign out' }))));
   el.shell = h('div', { class: 'shell' }, el.side, el.main);
   document.getElementById('app').replaceChildren(el.shell);
@@ -364,11 +383,13 @@ function navButton(current, color, name, meta, onclick) {
   const dot = h('span', { class: 'dot' });
   if (color) dot.style.background = hex(color);
   return h('button', { type: 'button', class: 'nav' + (current ? ' current' : ''), 'aria-current': current ? 'page' : null, onclick },
-    color ? dot : icon('checklist'), h('span', { class: 'grow', text: name }), h('small', { text: meta }));
+    color ? dot : h('i', { class: 'dot none' }), h('span', { class: 'grow', text: name }), h('small', { text: meta }));
 }
 function renderSide() {
   el.nav.replaceChildren(
     navButton(ui.view === 'library' || (ui.view === 'home' && wide.matches), 0, 'All parts', String(store.data.parts.size), () => go('#/library')),
+    navButton(ui.view === 'boxes' || ui.view === 'box', 0, 'Boxes', String(boxes.activeBoxes().length), () => go('#/boxes')),
+    navButton(ui.view === 'map', 0, 'Map', '', () => go('#/map')),
     h('h2', { text: 'Kits' }),
     ...kits().map((k, i) => {
       const links = linksOfKit(k.id), packed = links.filter(l => l.packed).length;
@@ -376,7 +397,8 @@ function renderSide() {
       if (i < 9) b.title = `Press ${i + 1}`;
       return b;
     }),
-    h('button', { type: 'button', class: 'nav new', onclick: () => createKit() }, icon('add'), h('span', { class: 'grow', text: 'New kit' }), h('kbd', { text: '⇧ N' })));
+    h('button', { type: 'button', class: 'nav new', onclick: () => createKit() }, icon('add'), h('span', { class: 'grow', text: 'New kit' }), h('kbd', { text: '⇧ N' })),
+    h('button', { type: 'button', class: 'nav new', onclick: () => startImport() }, icon('download'), h('span', { class: 'grow', text: 'Import lists' }), h('kbd', { text: 'I' })));
 }
 
 function renderHead() {
@@ -421,10 +443,15 @@ function partRow({ part, link }) {
     else if (elsewhere.length && (link.packed ? used > part.qty : used + link.qty > part.qty)) warn = 'Packed in ' + elsewhere.map(l => kitName(store.data.kits.get(l.kit))).join(', ');
   }
   const qty = kit ? link.qty : part.qty;
-  const look = JSON.stringify([kit?.id, checked, selected, part.name, part.notes, qty, warn, others.map(k => [k.id, k.name, k.color])]);
+  const inBoxes = [...store.data.items.values()].filter(i => i.part === id).map(i => store.data.boxes.get(i.box)).filter(b => b && !b.archived);
+  const look = JSON.stringify([kit?.id, checked, selected, part.name, part.notes, qty, warn, others.map(k => [k.id, k.name, k.color]), inBoxes.map(b => [b.id, b.name, b.color])]);
   const old = rowCache.get(id);
   if (old?.look === look) return old.node;
-  const chips = makeChips();
+  const chips = [...makeChips(), ...inBoxes.map(b => {
+    const c = h('button', { type: 'button', class: 'chip inbox', tabindex: -1, title: 'In this box', onclick: e => { e.stopPropagation(); openBox(b.id); } }, h('i'), boxes.boxName(b));
+    c.firstChild.style.background = hex(b.color);
+    return c;
+  })];
   const step = (label, text, by) => h('button', { type: 'button', tabindex: -1, 'aria-label': label, text, onclick: e => { e.stopPropagation(); ui.cursor = id; changeQty(id, by); } });
   const node = h('div', {
     class: 'row' + (checked ? ' checked' : '') + (selected ? ' selected' : ''), 'data-id': id, tabindex: id === ui.cursor ? 0 : -1, role: 'listitem',
@@ -495,6 +522,7 @@ function renderList() {
   if (n) el.bulk.replaceChildren(
     h('span', { text: `${n} selected` }),
     h('button', { type: 'button', class: 'primary', onclick: () => kitPicker(targets()), text: 'Add to kit (a)' }),
+    h('button', { type: 'button', onclick: () => boxPicker(targets()), text: 'Put in box (b)' }),
     h('button', { type: 'button', onclick: () => remove(targets()), text: kit ? 'Remove' : 'Delete' }),
     h('button', { type: 'button', onclick: () => { ui.selected.clear(); renderList(); }, text: 'Clear' }));
 }
@@ -508,8 +536,12 @@ function render() {
   if (!store.auth.token) return;
   if (ui.view === 'kit' && store.loaded() && !store.data.kits.has(ui.kit)) { history.replaceState(null, '', location.pathname); readRoute(); }
   el.shell.dataset.view = ui.view;
-  renderSide(); renderHead(); renderList(); renderStatus();
-  document.title = currentKit() ? `${kitName(currentKit())} · Gear` : 'Gear';
+  renderSide(); renderPage();
+  if (!BOX_VIEWS.includes(ui.view)) { renderHead(); renderList(); }
+  renderStatus();
+  const box = ui.view === 'box' && store.data.boxes.get(ui.box);
+  const title = currentKit() ? kitName(currentKit()) : box ? boxes.boxName(box) : { boxes: 'Boxes', map: 'Map' }[ui.view];
+  document.title = title ? `${title} · Gear` : 'Gear';
 }
 
 /* ================= dialogs ================= */
@@ -625,6 +657,10 @@ function commands() {
     { label: 'New kit', hint: '⇧ N', run: () => createKit() },
     { label: 'New part', hint: 'N', run: () => el.add.focus() },
     { label: 'All parts', hint: 'G L', run: () => go('#/library') },
+    { label: 'Boxes', hint: 'G B', run: () => go('#/boxes') },
+    { label: 'Map', hint: 'G M', run: () => go('#/map') },
+    { label: 'Import lists from Checklist', hint: 'I', run: () => startImport(kit ? { into: kit.id } : ui.view === 'box' ? { as: 'box', into: ui.box } : {}) },
+    { label: 'Print all box labels', run: () => boxes.printLabels(boxes.activeBoxes()) },
     { label: 'Undo', hint: MOD + ' Z', run: () => doUndo() },
     { label: 'Keyboard shortcuts', hint: '?', run: showHelp },
     { label: 'Switch light / dark theme', run: cycleTheme },
@@ -638,7 +674,8 @@ function openPalette() {
     const kitItems = kits().map((k, i) => ({ label: kitName(k), color: k.color, hint: i < 9 ? String(i + 1) : 'Kit', run: () => openKit(k.id) }));
     if (!q) return [...kitItems, ...cmds];
     const partItems = parts().filter(p => matches(`${p.name} ${p.category}`, q)).map(p => ({ label: partName(p), hint: 'Part', run: () => openEditor(p.id) }));
-    return [...kitItems.filter(i => matches(i.label, q)), ...cmds.filter(i => matches(i.label, q)), ...partItems];
+    const boxItems = boxes.activeBoxes().map(b => ({ label: boxes.boxName(b), color: b.color, hint: 'Box', run: () => openBox(b.id) }));
+    return [...kitItems.filter(i => matches(i.label, q)), ...boxItems.filter(i => matches(i.label, q)), ...cmds.filter(i => matches(i.label, q)), ...partItems];
   });
 }
 function kitPicker(ids) {
@@ -684,8 +721,8 @@ function showHelp() {
   const table = (title, rows) => h('div', {}, h('h3', { text: title }), h('dl', {}, rows.map(([k, t]) => [h('dt', {}, k.split('  ').map(x => h('kbd', { text: x }))), h('dd', { text: t })])));
   const d = dialog('help', h('h2', { text: 'Keyboard shortcuts' }),
     h('div', { class: 'cols' },
-      table('Go', [[MOD + ' K', 'Jump to anything'], ['1  …  9', 'Open kit'], ['[  ]', 'Previous / next kit'], ['G  L', 'All parts'], ['/', 'Search this list'], ['Esc', 'Clear / back'], ['?', 'This help']]),
-      table('Parts', [['↑  ↓  J  K', 'Move'], ['Space', 'Pack (kit) / select'], ['X  ⇧↑↓', 'Select'], ['Enter  E', 'Edit'], ['A', 'Add to a kit'], ['+  −', 'Quantity'], ['Del', 'Remove / delete']]),
+      table('Go', [[MOD + ' K', 'Jump to anything'], ['1  …  9', 'Open kit'], ['[  ]', 'Previous / next kit'], ['G  L', 'All parts'], ['G  B', 'Boxes'], ['G  M', 'Map'], ['I', 'Import lists'], ['/', 'Search this list'], ['Esc', 'Clear / back'], ['?', 'This help']]),
+      table('Parts', [['↑  ↓  J  K', 'Move'], ['Space', 'Pack (kit) / select'], ['X  ⇧↑↓', 'Select'], ['Enter  E', 'Edit'], ['A', 'Add to a kit'], ['B', 'Put in a box'], ['+  −', 'Quantity'], ['Del', 'Remove / delete']]),
       table('Make', [['N', 'New part'], ['⇧ N', 'New kit'], ['R', 'Rename kit'], ['S', 'Send to Checklist'], ['U', 'Unpack all'], [MOD + ' Z', 'Undo'], [MOD + ' ⇧ Z', 'Redo']])),
     h('div', { class: 'buttons' }, h('span', { class: 'grow' }), h('button', { type: 'button', class: 'primary', autofocus: true, text: 'Done', onclick: () => d.close() })));
 }
@@ -695,7 +732,7 @@ let toastTimer = null;
 function toast(text, undoable) {
   const box = document.getElementById('toast');
   clearTimeout(toastTimer);
-  box.replaceChildren(h('span', { text }), undoable ? h('button', { type: 'button', onclick: () => doUndo(), text: `Undo (${MOD} Z)` }) : null);
+  box.replaceChildren(h('span', { text }), ...(undoable ? [h('button', { type: 'button', onclick: () => doUndo(), text: `Undo (${MOD} Z)` })] : []));
   box.classList.add('show');
   toastTimer = setTimeout(() => box.classList.remove('show'), 6000);
 }
@@ -733,6 +770,7 @@ document.addEventListener('keydown', e => {
   if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); if (open) open.close(); else openPalette(); return; }
   if (open) return;
   const t = e.target;
+  if (e.key === 'Escape' && el.page?.contains(t)) { t.blur(); return; }
   if (t.matches('input, textarea, select')) return; // fields handle their own keys and native undo
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) doRedo(); else doUndo(); return; }
   if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); doRedo(); return; }
@@ -742,6 +780,23 @@ document.addEventListener('keydown', e => {
   const kit = currentKit(), ks = kits();
   const afterG = Date.now() - gPressed < 1200;
   gPressed = 0;
+  if (BOX_VIEWS.includes(ui.view)) {
+    const rows = [...el.page.querySelectorAll('.brow')];
+    const step = by => rows[Math.max(0, Math.min(rows.length - 1, rows.indexOf(document.activeElement) + by))]?.focus();
+    const field = sel => { const f = el.page.querySelector(sel); f?.focus(); f?.select(); };
+    const keys = {
+      '?': showHelp, i: () => startImport(ui.view === 'box' ? { as: 'box', into: ui.box } : {}),
+      '/': () => { if (ui.view !== 'boxes') go('#/boxes'); field('.find'); },
+      n: () => { if (ui.view === 'map') go('#/boxes'); field('.newbox'); },
+      N: () => createKit(),
+      g: () => { gPressed = Date.now(); },
+      l: () => { if (afterG) go('#/library'); }, b: () => { if (afterG) go('#/boxes'); }, m: () => { if (afterG) go('#/map'); },
+      ArrowDown: () => step(1), ArrowUp: () => step(-1), j: () => step(1), k: () => step(-1),
+      Escape: () => go(ui.view === 'box' ? '#/boxes' : ''),
+    };
+    if (keys[e.key]) { e.preventDefault(); keys[e.key](); }
+    return;
+  }
   const onList = ui.view !== 'home' || wide.matches;
   const current = onList && visibleIds().includes(ui.cursor) ? ui.cursor : null;
   const step = by => { if (ks.length) { const i = ks.findIndex(k => k.id === ui.kit); openKit(ks[i < 0 ? (by > 0 ? 0 : ks.length - 1) : (i + by + ks.length) % ks.length].id); } };
@@ -753,6 +808,9 @@ document.addEventListener('keydown', e => {
     N: () => createKit(),
     g: () => { gPressed = Date.now(); },
     l: () => { if (afterG) go('#/library'); },
+    b: () => { if (afterG) go('#/boxes'); else boxPicker(targets()); },
+    m: () => { if (afterG) go('#/map'); },
+    i: () => startImport(kit ? { into: kit.id } : {}),
     '[': () => step(-1), ']': () => step(1),
     ArrowDown: () => moveCursor(1, e.shiftKey), ArrowUp: () => moveCursor(-1, e.shiftKey),
     j: () => moveCursor(1), k: () => moveCursor(-1), J: () => moveCursor(1, true), K: () => moveCursor(-1, true),

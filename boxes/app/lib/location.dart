@@ -26,7 +26,7 @@ class Locator {
     var p = await Geolocator.checkPermission();
     if (p == LocationPermission.denied) p = await Geolocator.requestPermission();
     if (p == LocationPermission.denied || p == LocationPermission.deniedForever) {
-      problem = 'BoxTrack is not allowed to use location. Turn it on in the phone settings.';
+      problem = 'Gear is not allowed to use location. Turn it on in the phone settings.';
       return false;
     }
     problem = null;

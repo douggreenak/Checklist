@@ -25,7 +25,7 @@ class SettingsScreen extends StatelessWidget {
           title: Text('Invite for $name'),
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              const Text('On their phone, open BoxTrack and press “Scan my invite”. This is shown only once.'),
+              const Text('On their phone, open Gear and press “Scan my invite”. This is shown only once.'),
               const SizedBox(height: 16),
               Container(color: Colors.white, padding: const EdgeInsets.all(8), child: SizedBox(width: 220, height: 220, child: QrImageView(data: inviteQr(store.server, code), padding: EdgeInsets.zero))),
               const SizedBox(height: 12),
@@ -34,7 +34,7 @@ class SettingsScreen extends StatelessWidget {
             ]),
           ),
           actions: [
-            TextButton(onPressed: () => Clipboard.setData(ClipboardData(text: 'BoxTrack\nServer: ${store.server}\nAccess code: $code')), child: const Text('Copy')),
+            TextButton(onPressed: () => Clipboard.setData(ClipboardData(text: 'Gear\nServer: ${store.server}\nAccess code: $code')), child: const Text('Copy')),
             FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Done')),
           ],
         ),
