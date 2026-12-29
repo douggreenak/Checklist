@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -75,9 +76,7 @@ fun ListScreen(list: TaskList, onBack: () -> Unit, onDeleteList: () -> Unit) {
         scrollToId = null
     }
 
-    // LazyColumn follows the row at the top when it moves. Checking that row off would carry the view down to
-    // Completed with it, so hold the position instead.
-    fun holdScroll() = listState.requestScrollToItem(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+    val holdScroll = rememberScrollHold(listState)
 
     fun drag(id: Long, dy: Float) {
         dragDelta += dy
@@ -146,7 +145,7 @@ fun ListScreen(list: TaskList, onBack: () -> Unit, onDeleteList: () -> Unit) {
                         onMove = { drag(item.id, it) },
                         onEnd = { draggingId = null; dragDelta = 0f }
                     ),
-                    beforeToggle = ::holdScroll
+                    beforeToggle = holdScroll
                 )
             }
             if (completed.isNotEmpty()) {
@@ -170,11 +169,28 @@ fun ListScreen(list: TaskList, onBack: () -> Unit, onDeleteList: () -> Unit) {
                     }
                 }
                 if (list.showCompleted) items(completed, key = { it.id }) { item ->
-                    TaskRow(item, list, accent, false, {}, {}, Modifier.animateItem(), beforeToggle = ::holdScroll)
+                    TaskRow(item, list, accent, false, {}, {}, Modifier.animateItem(), beforeToggle = holdScroll)
                 }
             }
         }
     }
+}
+
+/**
+ * LazyColumn follows the row at the top when it moves, so checking that row off would carry the view down to
+ * Completed with it. Call the returned function before toggling to stay at the same position instead. The position
+ * is re-applied right after the screen recomposes with the change, before the list is laid out again.
+ */
+@Composable
+internal fun rememberScrollHold(state: LazyListState): () -> Unit {
+    var held by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    held?.let { (index, offset) ->
+        SideEffect {
+            state.requestScrollToItem(index, offset)
+            held = null
+        }
+    }
+    return { held = state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset }
 }
 
 @Composable

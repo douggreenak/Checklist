@@ -85,7 +85,7 @@ fun AllScreen(lists: List<TaskList>, onBack: () -> Unit) {
     ) { pad ->
         val listState = rememberLazyListState()
         // As on a list screen: checking off the top row must not carry the view away with it.
-        val holdScroll = { listState.requestScrollToItem(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) }
+        val holdScroll = rememberScrollHold(listState)
         LazyColumn(
             state = listState,
             modifier = Modifier.padding(pad).fillMaxSize(),

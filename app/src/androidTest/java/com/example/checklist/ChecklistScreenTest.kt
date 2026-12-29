@@ -1,5 +1,7 @@
 package com.example.checklist
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import org.junit.Rule
@@ -43,6 +45,18 @@ class ChecklistScreenTest {
         rule.waitForIdle()
         assert(list.items[15].checked)
         rule.onNodeWithText("task 16").assertIsDisplayed() // the view did not follow task 15 to the bottom
+    }
+
+    @Test fun tappingTheCircleOnTheTopRowKeepsThePlaceToo() {
+        val list = TaskList("t", (0 until 40).map { Item("task $it") })
+        list.showCompleted = true
+        show(list)
+        rule.onNode(hasScrollAction()).performScrollToIndex(15)
+        val circle = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox)
+        rule.onNode(circle and hasAnyAncestor(hasTestTag("task-row") and hasAnyDescendant(hasText("task 15")))).performClick()
+        rule.waitForIdle()
+        assert(list.items[15].checked)
+        rule.onNodeWithText("task 16").assertIsDisplayed()
     }
 
     @Test fun swipeRightCompletesAndCompletedSectionShows() {
