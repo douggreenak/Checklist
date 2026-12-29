@@ -77,14 +77,16 @@ class Session(private val prefs: SharedPreferences) {
     var server by mutableStateOf(prefs.getString("server", "") ?: "")
     var token by mutableStateOf(prefs.getString("token", null))
     var status by mutableStateOf("")
+    var offline by mutableStateOf(false)
 
     fun signIn(server: String, token: String) {
         this.server = server; this.token = token
         prefs.edit().putString("server", server).putString("token", token).apply()
     }
 
+    /** Ends the sign-in but leaves the lists, and any unsent changes, on the phone. */
     fun signOut() {
-        token = null; status = ""
-        prefs.edit().remove("token").remove("doc").apply()
+        token = null; status = ""; offline = false
+        prefs.edit().remove("token").apply()
     }
 }

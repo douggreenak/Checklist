@@ -251,7 +251,7 @@ private fun ListTopBar(list: TaskList, accent: Accent, onBack: () -> Unit, onDel
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
         )
         Text(
-            if (list.items.isEmpty()) "No tasks" else "${list.remaining} to do · ${list.done} done",
+            LocalSyncNote.current ?: if (list.items.isEmpty()) "No tasks" else "${list.remaining} to do · ${list.done} done",
             fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 16.dp, top = 2.dp, bottom = 10.dp)
         )

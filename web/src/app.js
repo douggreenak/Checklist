@@ -48,7 +48,9 @@ function icon(name) {
 /* ================= state & storage ================= */
 const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
-  set(k, v) { localStorage.setItem(k, JSON.stringify(v)); },
+  set(k, v) {
+    try { localStorage.setItem(k, JSON.stringify(v)); } catch { setTimeout(() => setStatus("Couldn't save on this device: storage is full or blocked"), 0); }
+  },
   del(k) { localStorage.removeItem(k); },
 };
 
@@ -62,6 +64,7 @@ const state = {
   focusId: null,
   showAllCompleted: false,
   status: '',
+  offline: false,
   pwOpen: false,
 };
 
@@ -138,6 +141,7 @@ async function api(action, body, token) {
   let res;
   try {
     res = await fetch('api.php?action=' + action, {
+      signal: AbortSignal.timeout?.(15000),
       method: body ? 'POST' : 'GET',
       headers: { ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined,
@@ -147,6 +151,7 @@ async function api(action, body, token) {
   let data = null;
   try { data = await res.json(); } catch { /* not json */ }
   if (!res.ok) throw new ApiError(res.status, data?.error || `Server error (${res.status})`);
+  if (!data) throw new ApiError(0, 'Unexpected reply. Check your connection.'); // e.g. a Wi-Fi sign-in page
   return data;
 }
 
@@ -155,30 +160,49 @@ async function api(action, body, token) {
  * (field by field, newest change wins) and sends back the combined list. We also ask the server every couple of
  * seconds whether anything changed, so two people see each other's check-offs almost immediately.
  */
-let prevDoc = LS.get('cl.doc', null);   // the last document the server confirmed (with change times); null until the first sync
+/*
+ * Offline: localDoc is a copy of the lists with the time of every change, updated the moment you make it and kept in
+ * the browser, online or not. Sending it later keeps those times, so an old change never beats someone's newer one.
+ * [dirty] stays true until the server has confirmed everything.
+ */
+let localDoc = LS.get('cl.doc', null);
+let dirty = !!LS.get('cl.dirty', false);
+let caughtUp = false;                 // has synced once since the page opened
 let knownRev = null;
 let pushTimer = null, pollTimer = null, syncRunning = false, syncAgain = false;
 
 const signature = () => serialize();
 function saveLocal() { LS.set('cl.lists', serialize()); }
-function edited() { saveLocal(); schedulePush(); }
+function saveDoc() { LS.set('cl.dirty', dirty); LS.set('cl.doc', localDoc); } // dirty first: other tabs react to the doc
+
+const docKey = doc => JSON.stringify([...(doc || [])].sort((a, b) => (a.id < b.id ? -1 : 1)).map(l => [l.id, l.name, !!l.showCompleted, l.argb, l.lu, l.dead,
+  Object.entries(l.del || {}).sort(), l.items.map(i => [i.i, i.t, !!i.c, i.tu, i.cu, i.o, i.ou])]));
+/** Writes what is on screen into localDoc, stamped with [now]. */
+function record(now = Date.now()) {
+  const next = buildDoc(now);
+  if (docKey(next) === docKey(localDoc)) return;
+  localDoc = next; dirty = true; saveDoc();
+}
+function edited() { saveLocal(); record(); schedulePush(); }
 function changed() { edited(); render(); }
+const offlineNote = () => (state.offline ? (dirty ? 'Offline · changes saved on this device' : 'Offline') : '');
 
 function setStatus(s) {
   state.status = s;
   const el = document.querySelector('[data-role=status]');
   if (el) el.textContent = s;
+  const note = document.getElementById('net');
+  if (note) { note.textContent = offlineNote(); note.hidden = !note.textContent || !state.token; }
 }
 
 function authFailed(e) {
-  if (e instanceof ApiError && e.code === 401) { signOut(); return true; }
+  if (e instanceof ApiError && e.code === 401) { expire(); return true; }
   return false;
 }
 
-/** Turns what is on screen into a document, stamping only the fields that changed since [prevDoc] with the current time. */
-function buildDoc() {
-  const now = Date.now();
-  const prev = new Map((prevDoc || []).map(l => [l.id, l]));
+/** Turns what is on screen into a document, stamping only the fields that changed since [localDoc] with [now]. */
+function buildDoc(now) {
+  const prev = new Map((localDoc || []).map(l => [l.id, l]));
   const doc = [];
   for (const l of state.lists) {
     const p = prev.get(l.id);
@@ -246,32 +270,30 @@ function applyDoc(doc) {
   });
 }
 
+const failed = e => {
+  state.offline = e.code === 0 || !navigator.onLine;
+  setStatus(state.offline ? 'Offline – will retry' : e.message);
+};
+
 async function syncNow() {
   if (!state.token) return;
   if (syncRunning) { syncAgain = true; return; }
   syncRunning = true;
+  const token = state.token;
   try {
-    if (prevDoc === null) {
-      // First time on this device: take what the server has (upgrading old data), never overwrite it.
-      const r = await api('get', null, state.token);
-      if (r.doc) {
-        const before = signature();
-        applyDoc(r.doc); prevDoc = r.doc; knownRev = r.rev; LS.set('cl.doc', prevDoc);
-        if (signature() !== before) { saveLocal(); render(); }
-      } else prevDoc = [];
-    }
-    if (prevDoc !== null) {
-      const sent = buildDoc(), sig = signature();
-      const r = await api('sync', { doc: sent }, state.token);
-      if (signature() === sig) {
-        const before = sig;
-        applyDoc(r.doc); prevDoc = r.doc;
-        if (signature() !== before) { saveLocal(); render(); }
-      } else { prevDoc = sent; syncAgain = true; }   // edited while waiting: the next round sends those too
-      knownRev = r.rev; LS.set('cl.doc', prevDoc);
-    }
+    record();
+    const sent = localDoc || [];
+    const r = await api('sync', { doc: sent }, token);
+    if (state.token !== token) return;         // signed out while waiting
+    record();
+    if (localDoc === sent || (!localDoc && !sent.length)) {
+      const before = signature();
+      applyDoc(r.doc); localDoc = r.doc; dirty = false; saveDoc();
+      if (signature() !== before) { saveLocal(); render(); }
+    } else syncAgain = true;                   // edited while waiting: the next round sends those too
+    knownRev = r.rev; caughtUp = true; state.offline = false;
     setStatus('Synced');
-  } catch (e) { if (!authFailed(e)) setStatus(e.code === 0 ? 'Offline – will retry' : e.message); }
+  } catch (e) { if (!authFailed(e)) failed(e); }
   finally {
     syncRunning = false;
     if (syncAgain) { syncAgain = false; schedulePush(50); }
@@ -283,30 +305,65 @@ function schedulePush(delay = 350) {
   pushTimer = setTimeout(syncNow, delay);
 }
 
+/** Every couple of seconds: send anything still unsent, otherwise ask whether someone else changed something. */
 async function poll() {
-  if (!state.token || syncRunning || document.hidden || prevDoc === null) return;
+  if (!state.token || syncRunning || document.hidden) return;
+  if (dirty || !caughtUp) return syncNow();
   try {
     const r = await api('rev', null, state.token);
+    if (state.offline) { state.offline = false; setStatus('Synced'); }
     if (r.rev !== knownRev) syncNow();
-  } catch (e) { if (!authFailed(e)) setStatus(e.code === 0 ? 'Offline – will retry' : e.message); }
+  } catch (e) { if (!authFailed(e)) failed(e); }
 }
 
 function startSync() {
   stopSync();
   setStatus('Syncing…');
+  navigator.storage?.persist?.();   // ask the browser not to clear unsent changes when space runs low
   syncNow();
   pollTimer = setInterval(poll, 2000);
 }
 function stopSync() { clearInterval(pollTimer); clearTimeout(pushTimer); pollTimer = null; }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow(); });
+window.addEventListener('online', () => syncNow());
+window.addEventListener('offline', () => { state.offline = true; setStatus('Offline – will retry'); });
 
-function signOut() {
+/** The sign-in ran out or the password changed: ask again. Lists and unsent changes stay on this device. */
+function expire() {
   stopSync();
-  state.token = null; state.lists = []; prevDoc = null; knownRev = null; state.pwOpen = false;
-  LS.del('cl.token'); LS.del('cl.lists'); LS.del('cl.doc');
-  location.hash = '';
+  state.token = null; state.pwOpen = false; caughtUp = false; knownRev = null; state.offline = false;
+  LS.del('cl.token');
+  setStatus('');
   render();
 }
+function signOut() {
+  if (dirty && !confirm("Some changes haven't reached the server yet. Sign out and delete them?")) return;
+  forget();
+  location.hash = '';
+  expire();
+}
+function forget() {
+  state.lists = []; localDoc = null; dirty = false;
+  LS.del('cl.lists'); LS.del('cl.doc'); LS.del('cl.dirty');
+}
+
+/* Another tab of this page saved something (or signed in or out): take it over, so tabs never overwrite each other. */
+window.addEventListener('storage', e => {
+  if (e.key === 'cl.doc') {
+    localDoc = LS.get('cl.doc', null);
+    dirty = !!LS.get('cl.dirty', false);
+    if (!state.token || !localDoc) return;
+    const before = signature();
+    applyDoc(localDoc);
+    if (signature() !== before) render();
+  } else if (e.key === 'cl.token') {
+    const token = LS.get('cl.token', null);
+    if (token === state.token) return;
+    stopSync(); state.token = token; caughtUp = false;
+    if (token) { loadCache(); render(); startSync(); }
+    else { if (!LS.get('cl.doc', null)) { state.lists = []; localDoc = null; dirty = false; } render(); }
+  }
+});
 
 /* ================= routing ================= */
 function route() {
@@ -700,6 +757,7 @@ function loginView() {
       const r = await api('login', { password: pass.value });
       state.token = r.token; LS.set('cl.token', r.token);
       loadCache(); render(); startSync();
+      setStatus('Syncing…');
     } catch (x) { err.textContent = x.message; err.classList.remove('hidden'); btn.disabled = false; btn.textContent = 'Sign in'; }
   } },
   h('div', { class: 'lock' }, icon('lock')),
@@ -710,6 +768,12 @@ function loginView() {
 }
 
 /* ================= boot ================= */
-if (state.token) loadCache();
+if (state.token) {
+  loadCache();
+  // Pick up changes saved by an earlier version. Lists with no stamped copy count as old, so the server's version wins.
+  if (localDoc || state.lists.length) record(localDoc ? Date.now() : 1);
+}
+document.body.append(h('div', { id: 'net', role: 'status', hidden: true }));
 render();
 if (state.token) startSync();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { /* e.g. private browsing */ });

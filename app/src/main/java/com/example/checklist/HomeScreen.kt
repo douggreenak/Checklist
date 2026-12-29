@@ -39,7 +39,7 @@ fun HomeScreen(
             ) {
                 Column(Modifier.weight(1f)) {
                     Text("My Lists", fontSize = 36.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
-                    Text("$subtitle · $todo to do", fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(LocalSyncNote.current ?: "$subtitle · $todo to do", fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 IconButton(onClick = onSettings, modifier = Modifier.size(68.dp)) {
                     Icon(painterResource(R.drawable.ic_settings), "Settings", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))

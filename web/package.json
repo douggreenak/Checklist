@@ -4,7 +4,8 @@
   "description": "Material 3 Expressive web version of Checklist",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node tests/e2e.mjs"
+    "test": "node tests/e2e.mjs",
+    "test:offline": "node tests/offline.mjs"
   },
   "type": "commonjs",
   "dependencies": {

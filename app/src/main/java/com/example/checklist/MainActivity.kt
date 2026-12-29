@@ -6,6 +6,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.Dispatchers
@@ -18,17 +21,29 @@ import java.util.Date
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
+    private lateinit var lists: MutableList<TaskList>
+    private lateinit var local: LocalDoc
+    private lateinit var session: Session
+
+    override fun onStop() {
+        super.onStop()
+        local.record(lists)
+        if (session.token != null && local.dirty) SyncWorker.schedule(applicationContext)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs = getSharedPreferences("checklist", Context.MODE_PRIVATE)
-        val lists = mutableStateListOf<TaskList>().apply { addAll(Store.load(prefs)) }
+        lists = mutableStateListOf<TaskList>().apply { addAll(Store.load(prefs)) }
+        local = LocalDoc(prefs).also { it.start(lists) }
         val settings = Store.loadSettings(prefs)
-        val session = Session(prefs)
+        session = Session(prefs)
         val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: ""
         setContent {
-            LaunchedEffect(Unit) { snapshotFlow { Store.toJson(lists) }.collect { Store.save(prefs, it) } }
+            LaunchedEffect(Unit) { snapshotFlow { Store.toJson(lists) }.collect { Store.save(prefs, it); local.record(lists) } }
             LaunchedEffect(Unit) { snapshotFlow { Store.settingsToJson(settings) }.collect { Store.saveSettings(prefs, it) } }
-            SyncEffect(session, lists, prefs, this@MainActivity)
+            SyncEffect(session, lists, local, this@MainActivity)
+            var confirmSignOut by remember { mutableStateOf(false) }
 
             var openId by rememberSaveable { mutableStateOf<String?>(null) }
             var inSettings by rememberSaveable { mutableStateOf(false) }
@@ -59,6 +74,8 @@ class MainActivity : ComponentActivity() {
             val scope = rememberCoroutineScope()
                 var busy by remember { mutableStateOf(false) }
                 var error by remember { mutableStateOf<String?>(null) }
+                val note = if (session.token == null || !session.offline) null else if (local.dirty) "Offline · saved on this phone" else "Offline"
+                CompositionLocalProvider(LocalSyncNote provides note) {
                 when {
                     session.token == null -> LoginScreen(session.server, busy, error) { server, password ->
                         scope.launch {
@@ -66,7 +83,10 @@ class MainActivity : ComponentActivity() {
                             try {
                                 val api = Api(server)
                                 val token = withContext(Dispatchers.IO) { api.login(password) }
-                                session.signIn(normalizeServerUrl(server), token)
+                                val url = normalizeServerUrl(server)
+                                // Unsent changes belong to the server they were made on.
+                                if (session.server.isNotEmpty() && url != session.server) { local.reset(); lists.clear() }
+                                session.signIn(url, token)
                             } catch (e: ApiException) {
                                 error = e.message
                             } catch (e: IOException) {
@@ -83,7 +103,7 @@ class MainActivity : ComponentActivity() {
                         version = version,
                         onCheckUpdate = { withContext(Dispatchers.IO) { Updates.check(version) } },
                         onInstall = startInstall, installProgress = installProgress, installMessage = installMessage,
-                        onSignOut = { session.signOut(); inSettings = false; showAll = false; openId = null },
+                        onSignOut = { confirmSignOut = true },
                         onChangePassword = { current, new ->
                             try {
                                 val newToken = withContext(Dispatchers.IO) { Api(session.server).changePassword(session.token ?: "", current, new) }
@@ -112,46 +132,44 @@ class MainActivity : ComponentActivity() {
                         onDismissUpdate = { updateDismissed = true }
                     )
                 }
+                if (confirmSignOut) {
+                    val leave = {
+                        confirmSignOut = false
+                        session.signOut()
+                        local.reset(); lists.clear()
+                        inSettings = false; showAll = false; openId = null
+                    }
+                    if (!local.dirty) SideEffect(leave)
+                    else AlertDialog(
+                        onDismissRequest = { confirmSignOut = false },
+                        title = { Text("Unsent changes") },
+                        text = { Text("Some changes haven't reached the server yet. Signing out deletes them.") },
+                        confirmButton = { TextButton(onClick = leave) { Text("Sign out anyway", color = DeleteRed) } },
+                        dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text("Stay signed in") } }
+                    )
+                }
+                }
             }
         }
     }
 }
 
+/** A short note such as "Offline · saved on this phone" for the screens to show; null when all is well. */
+val LocalSyncNote = compositionLocalOf<String?> { null }
+
 /**
  * Live sync while signed in. Changes go to the server about half a second after you stop typing; the server merges them with
  * other people's changes (field by field, newest wins) and sends back the combined lists. Every couple of seconds we also ask
- * whether anything changed, so two people see each other's check-offs almost immediately. Only runs while the app is on screen.
+ * whether anything changed, so two people see each other's check-offs almost immediately. Runs while the app is on screen;
+ * [SyncWorker] sends whatever is left after it is closed.
  */
 @Composable
-private fun SyncEffect(session: Session, lists: MutableList<TaskList>, prefs: android.content.SharedPreferences, activity: ComponentActivity) {
+private fun SyncEffect(session: Session, lists: MutableList<TaskList>, local: LocalDoc, activity: ComponentActivity) {
     LaunchedEffect(session.token) {
         val token = session.token ?: return@LaunchedEffect
         val api = try { Api(session.server) } catch (e: IllegalArgumentException) { session.signOut(); return@LaunchedEffect }
-        var prev: List<DList>? = Doc.loadPrev(prefs)   // last document the server confirmed; null on a brand-new sign-in
         var knownRev = -1L
-        var lastSig: String? = null
-
-        suspend fun syncOnce() {
-            if (prev == null) {
-                // First time on this device: take what the server has (upgrading old data), never overwrite it.
-                val r = withContext(Dispatchers.IO) { api.fetch(token) }
-                if (r.doc != null) {
-                    val d = Doc.parse(r.doc)
-                    Doc.apply(d, lists); prev = d; knownRev = r.rev; Doc.savePrev(prefs, d)
-                } else prev = emptyList()
-            }
-            val sent = Doc.build(prev!!, lists, System.currentTimeMillis())
-            val sig = Doc.signature(lists)
-            val r = withContext(Dispatchers.IO) { api.sync(token, Doc.toJson(sent)) }
-            val merged = Doc.parse(r.doc!!)
-            if (Doc.signature(lists) == sig) {
-                Doc.apply(merged, lists); prev = merged; lastSig = Doc.signature(lists)
-            } else {
-                prev = sent                          // edited while waiting: the next round sends those too
-            }
-            knownRev = r.rev
-            Doc.savePrev(prefs, prev!!)
-        }
+        var caughtUp = false     // has synced once since opening
 
         session.status = "Syncing…"
         var tickSig = ""
@@ -159,21 +177,28 @@ private fun SyncEffect(session: Session, lists: MutableList<TaskList>, prefs: an
         while (true) {
             delay(400)
             tick++
-            if (session.token == null) return@LaunchedEffect
+            if (session.token != token) return@LaunchedEffect
             if (!activity.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) continue
             val sig = Doc.signature(lists)
             val stable = sig == tickSig
             tickSig = sig
             try {
-                var go = prev == null || (sig != lastSig && stable)
+                var go = !caughtUp || (local.dirty && stable)
                 if (!go && tick % 5 == 0) go = withContext(Dispatchers.IO) { api.rev(token) } != knownRev
-                if (go) { syncOnce(); session.status = "Synced" }
+                if (go) {
+                    knownRev = local.sync(lists) { doc -> withContext(Dispatchers.IO) { api.sync(token, doc) } }
+                    caughtUp = true
+                    session.status = "Synced"; session.offline = false
+                }
             } catch (e: ApiException) {
-                if (e.code == 401) { session.signOut(); return@LaunchedEffect }
+                if (e.code == 401) { if (session.token == token) session.signOut(); return@LaunchedEffect }
                 session.status = e.message ?: "Sync problem"
                 delay(5_000)
             } catch (e: IOException) {
-                session.status = "Offline – will retry"
+                session.status = "Offline – will retry"; session.offline = true
+                delay(5_000)
+            } catch (e: org.json.JSONException) {     // e.g. a Wi-Fi sign-in page answering instead of the server
+                session.status = "Unexpected reply – will retry"
                 delay(5_000)
             }
         }

@@ -14,6 +14,7 @@ A simple Android checklist app built for big, easy taps.
 - **Instant delete** – the red ✕ removes it right away, no "are you sure?" popup
 - **Custom themes** – Settings (⚙ on the home screen) lets you choose System / Light / Dark, a theme color that tints the whole app, and a pure-black dark mode
 - **Password protected and synced** – sign in with a password; your lists are stored in a MySQL/MariaDB database through a small PHP API (see [`server/`](server/README.md)), so they sync between devices and aren't public. They're also cached on the phone so the app works offline
+- **Works offline** – every change is saved on the device as you make it and sent when there's a connection again (on Android even if the app has been closed). The newest edit wins, by when it was made. The web version also opens with no connection. Signing in for the first time and changing the password need a connection.
 - **Update check** – Settings → About → Check for updates looks at the GitHub releases, and a banner on the lists screen appears when a newer version is out
 - Everything is saved automatically
 

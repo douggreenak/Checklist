@@ -55,6 +55,14 @@ object Doc {
         }
     }
 
+    /** Whether two copies hold the same data, whatever order their lists are in. */
+    fun same(a: List<DList>, b: List<DList>): Boolean {
+        fun key(doc: List<DList>) = doc.associate { l ->
+            l.id to listOf(l.name, l.showCompleted, l.argb, l.lu, l.dead, l.del, l.items.map { listOf(it.i, it.t, it.tu, it.c, it.cu, it.o, it.ou) })
+        }
+        return a.size == b.size && key(a) == key(b)
+    }
+
     /** Stamps only the fields that changed since [prev] with [now]; unchanged fields keep their old time. */
     fun build(prev: List<DList>, lists: List<TaskList>, now: Long): List<DList> {
         val prevById = prev.associateBy { it.id }
@@ -140,6 +148,4 @@ object Doc {
 
     fun loadPrev(prefs: SharedPreferences): List<DList>? =
         runCatching { parse(JSONArray(prefs.getString("doc", null)!!)) }.getOrNull()
-
-    fun savePrev(prefs: SharedPreferences, doc: List<DList>) = prefs.edit().putString("doc", toJson(doc).toString()).apply()
 }

@@ -79,7 +79,7 @@ object Store {
             val arr = JSONArray(prefs.getString("items", "[]"))
             (0 until arr.length()).map { Item(arr.getJSONObject(it).getString("t"), arr.getJSONObject(it).getBoolean("c")) }
         }.getOrDefault(emptyList())
-        return listOf(TaskList("My list", old))
+        return if (old.isEmpty()) emptyList() else listOf(TaskList("My list", old))
     }
 
     fun settingsToJson(s: Settings): String =

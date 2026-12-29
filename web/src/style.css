@@ -227,3 +227,6 @@ dialog .swatch { width:68px; height:68px; }
 .menu button:disabled { opacity:.4; }
 
 :root[data-theme=dark] .fab { background:var(--primary-container); color:var(--on-primary-container); }
+
+#net { position:fixed; z-index:20; top:max(6px,env(safe-area-inset-top)); left:50%; transform:translateX(-50%); padding:4px 14px; border-radius:99px; background:var(--on-surface); color:var(--surface); font-size:13px; font-weight:650; white-space:nowrap; pointer-events:none; }
+#net[hidden] { display:none; }
