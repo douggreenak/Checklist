@@ -58,6 +58,27 @@ const t1 = await texts();
 ok(t1[0] === t0[1] && t1[1] === t0[0], 'dragging a task by its handle reorders it');
 await a.waitForTimeout(800);
 ok(await a.evaluate(() => { let v = JSON.parse(localStorage.getItem('cl.lists')); if (typeof v === 'string') v = JSON.parse(v); return v[0].items[0].t; }) === t1[0], 'new order is saved');
+// By finger: a swipe starting on the grip does nothing to the order; a short hold, then a drag, moves the task.
+{
+  const cdp = await a.context().newCDPSession(a);
+  const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  const mid = async i => { const b = await a.locator('.task .drag').nth(i).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2, b]; };
+  const drag = async hold => {
+    const [x, y] = await mid(0), [, y2] = await mid(1);
+    await touch('touchStart', x, y); await a.waitForTimeout(hold);
+    for (let i = 1; i <= 8; i++) await touch('touchMove', x, y + (y2 - y + 20) * i / 8);
+    await touch('touchEnd'); await a.waitForTimeout(400);
+  };
+  const [, , box] = await mid(0);
+  ok(box.width <= 40 && box.height <= 48, 'the drag grip is small');
+  const before = await texts();
+  await drag(20);
+  ok((await texts()).join() === before.join(), 'swiping over the grip does not reorder');
+  await a.evaluate(() => scrollTo(0, 0)); await a.waitForTimeout(400);
+  await drag(400);
+  const after = await texts();
+  ok(after[0] === before[1] && after[1] === before[0], 'holding the grip, then dragging, reorders');
+}
 ok(await a.locator('.list-view .top-row').evaluate(e => getComputedStyle(e).position) === 'sticky', 'top bar stays put when scrolling');
 
 /* 1c. All tasks view shares the same tasks */

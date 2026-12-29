@@ -212,8 +212,8 @@ dialog .swatch { width:68px; height:68px; }
 .mt24 { margin-top:24px; }
 
 /* ---------- reorder ---------- */
-.drag { width:56px; align-self:stretch; border:0; background:transparent; color:var(--on-surface-variant); display:grid; place-items:center; flex:none; touch-action:none; cursor:grab; border-radius:20px; }
-.drag svg { width:32px; height:32px; }
+.drag { width:36px; height:44px; padding:0; align-self:center; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; border:0; background:transparent; color:var(--on-surface-variant); display:grid; place-items:center; flex:none; touch-action:pan-y; cursor:grab; border-radius:12px; }
+.drag svg { width:22px; height:22px; }
 .drag:hover { background:color-mix(in srgb,var(--on-surface) 8%,transparent); }
 .task-wrap.shifting { transition:transform .22s var(--ease); }
 .task-wrap.dragging { z-index:5; box-shadow:0 12px 32px rgba(0,0,0,.28); transition:none; cursor:grabbing; }

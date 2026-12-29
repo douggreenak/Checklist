@@ -527,7 +527,7 @@ function taskRow(l, item, noDrag = false) {
     h('button', { class: 'check', type: 'button', role: 'checkbox', 'aria-checked': String(item.c), 'aria-label': item.c ? 'Mark not done' : 'Mark done', onclick: toggle },
       h('span', { class: 'box' }, icon('check'))),
     ta,
-    item.c || noDrag ? null : h('button', { class: 'drag', type: 'button', 'aria-label': 'Drag to reorder', onpointerdown: e => startReorder(e, l, item) }, icon('drag')),
+    item.c || noDrag ? null : dragHandle(l, item),
     h('button', { class: 'del', type: 'button', 'aria-label': 'Delete task', onclick: remove }, icon('close')));
   const wrap = h('div', { class: 'task-wrap' }, card);
   wrap.dataset.uid = item.uid;
@@ -535,10 +535,34 @@ function taskRow(l, item, noDrag = false) {
 }
 
 /* ----- drag to reorder (active tasks); the new order is saved and synced like any other edit ----- */
-function startReorder(e, l, item) {
-  if (e.button > 0) return;
-  e.preventDefault();
-  const handle = e.currentTarget;
+const HOLD_MS = 200;
+let lastScroll = 0;
+document.addEventListener('scroll', () => { lastScroll = performance.now(); }, { capture: true, passive: true });
+
+/** A small grip. A mouse drags it straight away; a finger rests on it briefly first, so swiping past it still scrolls. */
+function dragHandle(l, item) {
+  const handle = h('button', { class: 'drag', type: 'button', 'aria-label': 'Drag to reorder' }, icon('drag'));
+  handle.addEventListener('contextmenu', e => e.preventDefault());
+  // Once lifted, the finger moves the row, not the page.
+  handle.addEventListener('touchmove', e => { if (handle.classList.contains('held')) e.preventDefault(); }, { passive: false });
+  handle.addEventListener('pointerdown', e => {
+    if (e.button > 0) return;
+    if (e.pointerType !== 'touch') { e.preventDefault(); startReorder(e, handle, l, item); return; }
+    if (performance.now() - lastScroll < 100) return;          // this touch is stopping a fling
+    const stop = () => {
+      clearTimeout(timer);
+      for (const t of ['pointermove', 'pointerup', 'pointercancel']) window.removeEventListener(t, watch);
+    };
+    const watch = ev => {
+      if (ev.pointerId === e.pointerId && (ev.type !== 'pointermove' || Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) > 8)) stop();
+    };
+    const timer = setTimeout(() => { stop(); if (handle.isConnected) { navigator.vibrate?.(15); startReorder(e, handle, l, item); } }, HOLD_MS);
+    for (const t of ['pointermove', 'pointerup', 'pointercancel']) window.addEventListener(t, watch);
+  });
+  return handle;
+}
+
+function startReorder(e, handle, l, item) {
   const wraps = [...document.querySelectorAll('.tasks > .task-wrap[data-uid]')].filter(w => l.items.some(i => String(i.uid) === w.dataset.uid && !i.c));
   const from = wraps.findIndex(w => w.dataset.uid === String(item.uid));
   if (from < 0 || wraps.length < 2) return;
@@ -549,6 +573,7 @@ function startReorder(e, l, item) {
   let clientY = startY, raf = 0, to = from;
   const me = wraps[from];
   me.classList.add('dragging');
+  handle.classList.add('held');
   wraps.forEach(w => { if (w !== me) w.classList.add('shifting'); });
   try { handle.setPointerCapture(e.pointerId); } catch { /* ignore */ }
   const update = () => {
@@ -564,8 +589,10 @@ function startReorder(e, l, item) {
     });
   };
   const edge = () => {
-    const b = scroller.getBoundingClientRect(), pad = 70;
-    const v = clientY < b.top + pad ? -16 : clientY > b.bottom - pad ? 16 : 0;
+    // On a phone the page itself scrolls, and its edges are the window's.
+    const page = scroller === document.scrollingElement, b = page ? { top: 0, bottom: innerHeight } : scroller.getBoundingClientRect(), pad = 70;
+    // Only towards where the task is being taken: lifting one that is already near an edge must not set the page moving.
+    const v = clientY < b.top + pad && clientY < startY - 12 ? -16 : clientY > b.bottom - pad && clientY > startY + 12 ? 16 : 0;
     if (v) { scroller.scrollTop += v; update(); }
     raf = requestAnimationFrame(edge);
   };
@@ -574,6 +601,7 @@ function startReorder(e, l, item) {
   const finish = ev => {
     if (ev.pointerId !== e.pointerId) return;
     cancelAnimationFrame(raf);
+    handle.classList.remove('held');
     handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', finish); handle.removeEventListener('pointercancel', finish);
     wraps.forEach(w => { w.classList.remove('dragging', 'shifting'); w.style.transform = ''; });
     if (ev.type === 'pointerup' && to !== from) {

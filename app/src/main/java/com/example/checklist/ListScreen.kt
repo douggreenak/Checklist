@@ -5,13 +5,18 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.testTag
 import kotlinx.coroutines.launch
@@ -55,6 +60,7 @@ fun ListScreen(list: TaskList, onBack: () -> Unit, onDeleteList: () -> Unit) {
     var draggingId by remember { mutableStateOf<Long?>(null) }
     var dragDelta by remember { mutableFloatStateOf(0f) }
     var lastSwapOffset by remember { mutableIntStateOf(Int.MIN_VALUE) }
+    var heading by remember { mutableFloatStateOf(0f) }     // which way the finger has been moving lately
 
     fun addAfter(item: Item?) {
         val new = Item()
@@ -80,6 +86,7 @@ fun ListScreen(list: TaskList, onBack: () -> Unit, onDeleteList: () -> Unit) {
 
     fun drag(id: Long, dy: Float) {
         dragDelta += dy
+        heading = (heading + dy).coerceIn(-24f, 24f)
         val info = listState.layoutInfo
         val me = info.visibleItemsInfo.firstOrNull { it.key == id } ?: return
         if (me.offset != lastSwapOffset) {
@@ -90,6 +97,7 @@ fun ListScreen(list: TaskList, onBack: () -> Unit, onDeleteList: () -> Unit) {
                 val i = list.items.indexOfFirst { it.id == id }
                 val j = list.items.indexOfFirst { it.id == target.key }
                 if (i >= 0 && j >= 0) {
+                    holdScroll()     // or the list would follow the row at the top as it moves
                     val a = list.items[i]; list.items[i] = list.items[j]; list.items[j] = a
                     val newOffset = if (target.offset < me.offset) target.offset else target.offset + target.size - me.size
                     dragDelta += me.offset - newOffset
@@ -97,11 +105,11 @@ fun ListScreen(list: TaskList, onBack: () -> Unit, onDeleteList: () -> Unit) {
                 }
             }
         }
-        // Scroll when held near the top or bottom edge.
+        // Scroll when taken to the top or bottom edge. Only that way: dragging the top row down must not scroll up.
         val top = me.offset + dragDelta; val bottom = top + me.size
         val step = when {
-            top < info.viewportStartOffset + 40 -> -28f
-            bottom > info.viewportEndOffset - 40 -> 28f
+            heading < 0 && top < info.viewportStartOffset + 40 -> -28f
+            heading > 0 && bottom > info.viewportEndOffset - 40 -> 28f
             else -> 0f
         }
         if (step != 0f) scope.launch { dragDelta += listState.scrollBy(step) }
@@ -141,9 +149,10 @@ fun ListScreen(list: TaskList, onBack: () -> Unit, onDeleteList: () -> Unit) {
                     if (dragging) Modifier.zIndex(1f).graphicsLayer { translationY = dragDelta } else Modifier.animateItem(),
                     reorder = Reorder(
                         dragging,
-                        onStart = { draggingId = item.id; dragDelta = 0f; lastSwapOffset = Int.MIN_VALUE },
+                        onStart = { draggingId = item.id; dragDelta = 0f; heading = 0f; lastSwapOffset = Int.MIN_VALUE },
                         onMove = { drag(item.id, it) },
-                        onEnd = { draggingId = null; dragDelta = 0f }
+                        onEnd = { draggingId = null; dragDelta = 0f },
+                        scrolling = { listState.isScrollInProgress }
                     ),
                     beforeToggle = holdScroll
                 )
@@ -276,7 +285,8 @@ internal fun TaskRow(
         modifier = modifier.testTag("task-row"),
         color = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = if (reorder?.dragging == true) BorderStroke(2.dp, accent.color) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shadowElevation = if (reorder?.dragging == true) 8.dp else 0.dp,
     ) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 100.dp).height(IntrinsicSize.Min).padding(start = 4.dp, end = 8.dp),
@@ -293,27 +303,51 @@ internal fun TaskRow(
     }
 }
 
-class Reorder(val dragging: Boolean, val onStart: () -> Unit, val onMove: (Float) -> Unit, val onEnd: () -> Unit)
+class Reorder(
+    val dragging: Boolean, val onStart: () -> Unit, val onMove: (Float) -> Unit, val onEnd: () -> Unit,
+    val scrolling: () -> Boolean = { false }
+)
 
-/** Grab and drag to move a task up or down. */
+/** How long a finger rests on the handle before the row lifts. */
+private const val HOLD_MS = 200L
+
+/**
+ * Hold briefly, then drag to move a task up or down. A finger that moves before then is scrolling the list. The target is
+ * deliberately small so it isn't hit by accident.
+ */
 @Composable
 private fun DragHandle(reorder: Reorder) {
     val r by rememberUpdatedState(reorder)
+    val haptics = LocalHapticFeedback.current
     Box(
-        Modifier.width(52.dp).fillMaxHeight()
+        Modifier.size(width = 40.dp, height = 48.dp).testTag("drag-handle")
             .pointerInput(Unit) {
-                detectDragGestures(
-                    onDragStart = { r.onStart() },
-                    onDragEnd = { r.onEnd() },
-                    onDragCancel = { r.onEnd() },
-                    onDrag = { change, amount -> change.consume(); r.onMove(amount.y) }
-                )
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    if (r.scrolling()) return@awaitEachGesture     // this touch is stopping a fling
+                    val gaveUp = withTimeoutOrNull(HOLD_MS) {
+                        var change = down
+                        while (change.pressed && !change.isConsumed && (change.position - down.position).getDistance() <= viewConfiguration.touchSlop) {
+                            change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                        }
+                        true
+                    }
+                    if (gaveUp != null) return@awaitEachGesture
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    r.onStart()
+                    // Android can cancel a gesture without any "ended" callback, which used to leave the row stuck halfway.
+                    try {
+                        drag(down.id) { change -> val dy = change.positionChange().y; change.consume(); r.onMove(dy) }
+                    } finally {
+                        r.onEnd()
+                    }
+                }
             },
         contentAlignment = Alignment.Center
     ) {
         Icon(
-            painterResource(R.drawable.ic_drag_handle), "Drag to reorder",
-            tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(32.dp)
+            painterResource(R.drawable.ic_drag_handle), "Hold and drag to reorder",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp)
         )
     }
 }
