@@ -160,6 +160,25 @@ ok(bad === 401, 'old password no longer works');
 await a.click('text=Sign out'); await a.waitForSelector('.login');
 ok(await a.evaluate(() => localStorage.getItem('cl.lists') === null && localStorage.getItem('cl.token') === null), 'sign out clears the cached lists and token');
 
+/* checking off keeps your place in a long list whose tasks wrap onto several lines */
+{
+  const L = await open(); const p = L.p;
+  await login(p, 'newpass1');
+  await p.click('.fab:has-text("New list")'); await p.fill('.title-input', 'Long list');
+  for (let i = 0; i < 30; i++) {
+    await p.click('.fab:has-text("Add task")');
+    await p.locator('.task textarea').last().fill(`a long task number ${i} that wraps onto several lines of a narrow phone screen`);
+  }
+  await p.evaluate(() => { document.querySelectorAll('.tasks > .swipe')[15].scrollIntoView(); document.querySelector('.main-pane').scrollTop -= 90; });
+  await p.waitForTimeout(200);
+  const top = () => p.evaluate(() => document.querySelector('.main-pane').scrollTop);
+  const before = await top();
+  const box = await p.locator('.tasks > .swipe').nth(15).locator('.check').boundingBox();
+  await p.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2); // locator.tap() may scroll by itself
+  await p.waitForTimeout(600);
+  ok(Math.abs(await top() - before) < 5, `checking off keeps the scroll position (${before} -> ${await top()})`);
+}
+
 console.log(errors.length ? 'page errors: ' + errors.join('; ') : 'no page errors');
 console.log(failed ? `${failed} FAILED` : 'ALL PASSED');
 await browser.close(); process.exit(failed ? 1 : 0);

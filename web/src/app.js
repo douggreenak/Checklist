@@ -329,6 +329,9 @@ function captureView() {
   };
 }
 function restoreView(v) {
+  // Give wrapped tasks their full height first: growing them after the scroll position is restored
+  // makes the browser push the view far down a long list.
+  document.querySelectorAll('.task textarea').forEach(autosize);
   const pane = document.querySelector('.main-pane'), panel = document.querySelector('.lists-panel');
   if (pane) pane.scrollTop = v.paneTop;
   if (panel) panel.scrollTop = v.panelTop;
@@ -336,7 +339,6 @@ function restoreView(v) {
   if (state.focusId != null) { target = document.querySelector(`[data-item="${state.focusId}"]`); state.focusId = null; if (target) target.scrollIntoView({ block: 'center' }); }
   else if (v.focus) target = document.querySelector(v.focus.item ? `[data-item="${v.focus.item}"]` : `[data-role="${v.focus.role}"]`);
   if (target) { target.focus({ preventScroll: true }); if (v.focus && target.setSelectionRange && v.focus.s != null && state.focusId == null) { try { target.setSelectionRange(v.focus.s, v.focus.e); } catch { /* ignore */ } } }
-  document.querySelectorAll('.task textarea').forEach(autosize);
 }
 
 function render() {

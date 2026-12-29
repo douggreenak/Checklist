@@ -75,6 +75,10 @@ fun ListScreen(list: TaskList, onBack: () -> Unit, onDeleteList: () -> Unit) {
         scrollToId = null
     }
 
+    // LazyColumn follows the row at the top when it moves. Checking that row off would carry the view down to
+    // Completed with it, so hold the position instead.
+    fun holdScroll() = listState.requestScrollToItem(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+
     fun drag(id: Long, dy: Float) {
         dragDelta += dy
         val info = listState.layoutInfo
@@ -141,7 +145,8 @@ fun ListScreen(list: TaskList, onBack: () -> Unit, onDeleteList: () -> Unit) {
                         onStart = { draggingId = item.id; dragDelta = 0f; lastSwapOffset = Int.MIN_VALUE },
                         onMove = { drag(item.id, it) },
                         onEnd = { draggingId = null; dragDelta = 0f }
-                    )
+                    ),
+                    beforeToggle = ::holdScroll
                 )
             }
             if (completed.isNotEmpty()) {
@@ -165,7 +170,7 @@ fun ListScreen(list: TaskList, onBack: () -> Unit, onDeleteList: () -> Unit) {
                     }
                 }
                 if (list.showCompleted) items(completed, key = { it.id }) { item ->
-                    TaskRow(item, list, accent, false, {}, {}, Modifier.animateItem())
+                    TaskRow(item, list, accent, false, {}, {}, Modifier.animateItem(), beforeToggle = ::holdScroll)
                 }
             }
         }
@@ -247,12 +252,14 @@ private fun ListTopBar(list: TaskList, accent: Accent, onBack: () -> Unit, onDel
 internal fun TaskRow(
     item: Item, list: TaskList, accent: Accent,
     requestFocus: Boolean, onFocused: () -> Unit, onEnter: () -> Unit, modifier: Modifier,
-    reorder: Reorder? = null
+    reorder: Reorder? = null,
+    beforeToggle: () -> Unit = {}
 ) {
+    val toggle = { beforeToggle(); item.checked = !item.checked }
     SwipeRow(
         rightLabel = if (item.checked) "Not done" else "Done",
         rightIcon = if (item.checked) R.drawable.ic_undo else R.drawable.ic_check,
-        onSwipeRight = { item.checked = !item.checked },
+        onSwipeRight = toggle,
         modifier = modifier.testTag("task-row")
     ) {
         Surface(
@@ -264,7 +271,7 @@ internal fun TaskRow(
                 Modifier.fillMaxWidth().heightIn(min = 100.dp).height(IntrinsicSize.Min).padding(start = 4.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                CheckCircle(item.checked, accent) { item.checked = !item.checked }
+                CheckCircle(item.checked, accent, toggle)
                 TaskField(item, requestFocus, onFocused, onEnter, Modifier.weight(1f).padding(horizontal = 6.dp, vertical = 10.dp))
                 if (reorder != null) DragHandle(reorder)
                 IconButton(

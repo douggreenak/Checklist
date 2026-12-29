@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -82,7 +83,11 @@ fun AllScreen(lists: List<TaskList>, onBack: () -> Unit) {
             }
         }
     ) { pad ->
+        val listState = rememberLazyListState()
+        // As on a list screen: checking off the top row must not carry the view away with it.
+        val holdScroll = { listState.requestScrollToItem(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) }
         LazyColumn(
+            state = listState,
             modifier = Modifier.padding(pad).fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -94,7 +99,7 @@ fun AllScreen(lists: List<TaskList>, onBack: () -> Unit) {
             for ((list, tasks) in active) {
                 item(key = "h-${list.id}") { ListHeader(list, Modifier.animateItem()) }
                 items(tasks, key = { "${list.id}:${it.id}" }) { item ->
-                    TaskRow(item, list, accentFor(list.color), false, {}, {}, Modifier.animateItem())
+                    TaskRow(item, list, accentFor(list.color), false, {}, {}, Modifier.animateItem(), beforeToggle = holdScroll)
                 }
             }
             if (completed.isNotEmpty()) {
@@ -120,7 +125,7 @@ fun AllScreen(lists: List<TaskList>, onBack: () -> Unit) {
                 if (showCompleted) for ((list, tasks) in completed) {
                     item(key = "ch-${list.id}") { ListHeader(list, Modifier.animateItem()) }
                     items(tasks, key = { "${list.id}:${it.id}" }) { item ->
-                        TaskRow(item, list, accentFor(list.color), false, {}, {}, Modifier.animateItem())
+                        TaskRow(item, list, accentFor(list.color), false, {}, {}, Modifier.animateItem(), beforeToggle = holdScroll)
                     }
                 }
             }

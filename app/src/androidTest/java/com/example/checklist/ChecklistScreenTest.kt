@@ -34,6 +34,17 @@ class ChecklistScreenTest {
         assert(list.items.isEmpty())
     }
 
+    @Test fun checkingOffTheTopRowKeepsThePlaceInALongList() {
+        val list = TaskList("t", (0 until 40).map { Item("task $it") })
+        list.showCompleted = true
+        show(list)
+        rule.onNode(hasScrollAction()).performScrollToIndex(15)
+        rule.onNode(hasTestTag("task-row") and hasAnyDescendant(hasText("task 15"))).performTouchInput { swipeRight() }
+        rule.waitForIdle()
+        assert(list.items[15].checked)
+        rule.onNodeWithText("task 16").assertIsDisplayed() // the view did not follow task 15 to the bottom
+    }
+
     @Test fun swipeRightCompletesAndCompletedSectionShows() {
         val list = TaskList("t", listOf(Item("milk")))
         show(list)
