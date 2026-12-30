@@ -20,6 +20,12 @@ fun normalizeServerUrl(raw: String): String {
     return s
 }
 
+/** The web pages that go with a server: the online checklist beside api.php, and Gear in the folder next to it. */
+fun siteLinks(server: String): List<Pair<String, String>> = runCatching {
+    val api = java.net.URI(normalizeServerUrl(server))
+    listOf("Online checklist" to api.resolve(".").toString(), "Gear" to api.resolve("../gear/").toString())
+}.getOrDefault(emptyList())
+
 class ApiException(val code: Int, message: String) : IOException(message)
 
 class Remote(val doc: JSONArray?, val rev: Long)

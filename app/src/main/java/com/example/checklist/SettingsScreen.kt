@@ -32,7 +32,9 @@ fun SettingsScreen(
     onCheckUpdate: (suspend () -> UpdateInfo?)? = null,
     onInstall: (UpdateInfo) -> Unit = {},
     installProgress: Float? = null,
-    installMessage: String? = null
+    installMessage: String? = null,
+    /** Label to web address. */
+    links: List<Pair<String, String>> = emptyList()
 ) {
     ClearFocusWhenKeyboardHides()
     Scaffold(
@@ -91,6 +93,17 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth().height(64.dp),
                     shape = RoundedCornerShape(16.dp)
                 ) { Text("Sign out", fontSize = 18.sp, color = DeleteRed) }
+            }
+
+            if (links.isNotEmpty()) {
+                Section("Links")
+                val uri = LocalUriHandler.current
+                links.forEach { (label, url) ->
+                    OutlinedButton(
+                        onClick = { runCatching { uri.openUri(url) } },
+                        modifier = Modifier.fillMaxWidth().height(64.dp), shape = RoundedCornerShape(16.dp)
+                    ) { Text(label, fontSize = 18.sp) }
+                }
             }
 
             if (onCheckUpdate != null) UpdateSection(version, onCheckUpdate, onInstall, installProgress, installMessage)

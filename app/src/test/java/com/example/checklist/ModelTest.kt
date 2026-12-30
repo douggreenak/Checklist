@@ -34,6 +34,9 @@ class ServerUrlTest {
     @Test fun addsSchemeAndApiPath() =
         assertEquals("https://example.com/checklist/api.php", normalizeServerUrl(" example.com/checklist/ "))
 
+    @Test fun linksToTheWebChecklistAndGear() =
+        assertEquals(listOf("Online checklist" to "https://example.com/checklist/", "Gear" to "https://example.com/gear/"), siteLinks("example.com/checklist"))
+
     @Test fun keepsExplicitPhpFile() =
         assertEquals("https://example.com/x/api.php", normalizeServerUrl("https://example.com/x/api.php"))
 

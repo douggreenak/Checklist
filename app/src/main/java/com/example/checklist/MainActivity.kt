@@ -100,6 +100,7 @@ class MainActivity : ComponentActivity() {
                     inSettings -> SettingsScreen(
                         settings, onBack = { inSettings = false },
                         account = session.server, syncStatus = session.status,
+                        links = siteLinks(session.server),
                         version = version,
                         onCheckUpdate = { withContext(Dispatchers.IO) { Updates.check(version) } },
                         onInstall = startInstall, installProgress = installProgress, installMessage = installMessage,

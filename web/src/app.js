@@ -759,6 +759,9 @@ function settingsView() {
       form,
       h('button', { class: 'tonal-btn danger', type: 'button', text: 'Sign out', onclick: signOut })),
 
+    h('h2', { class: 'section-title', text: 'Links' }),
+    h('a', { class: 'tonal-btn link-btn', href: '../gear/', target: '_blank', rel: 'noopener', text: 'Gear' }),
+
     h('h2', { class: 'section-title', text: 'About' }),
     h('a', { class: 'tonal-btn link-btn', href: 'https://github.com/douggreenak/Checklist', target: '_blank', rel: 'noopener noreferrer', text: 'View on GitHub' }),
 
