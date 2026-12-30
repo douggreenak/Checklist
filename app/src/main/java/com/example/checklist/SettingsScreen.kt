@@ -14,6 +14,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -141,6 +142,11 @@ private fun UpdateSection(
         enabled = !checking,
         modifier = Modifier.fillMaxWidth().height(64.dp), shape = RoundedCornerShape(16.dp)
     ) { Text(if (checking) "Checking…" else "Check for updates", fontSize = 18.sp) }
+    val uri = LocalUriHandler.current
+    OutlinedButton(
+        onClick = { runCatching { uri.openUri("https://github.com/douggreenak/Checklist") } },   // no browser: do nothing
+        modifier = Modifier.fillMaxWidth().height(64.dp), shape = RoundedCornerShape(16.dp)
+    ) { Text("View on GitHub", fontSize = 18.sp) }
 }
 
 @Composable

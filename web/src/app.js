@@ -759,6 +759,9 @@ function settingsView() {
       form,
       h('button', { class: 'tonal-btn danger', type: 'button', text: 'Sign out', onclick: signOut })),
 
+    h('h2', { class: 'section-title', text: 'About' }),
+    h('a', { class: 'tonal-btn link-btn', href: 'https://github.com/douggreenak/Checklist', target: '_blank', rel: 'noopener noreferrer', text: 'View on GitHub' }),
+
     h('div', { class: 'mt24' },
       h('button', { class: 'tonal-btn', type: 'button', text: 'Reset appearance', onclick: () => { Object.assign(s, { mode: 0, color: PALETTE[0], black: false }); saveSettings(); render(); } })));
 }
